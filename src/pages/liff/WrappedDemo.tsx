@@ -1921,7 +1921,23 @@ function WrappedStory({
             <span>ES WAKE · {wrapped.year}</span>
             <img src={ES_BRAND.logoWhite} alt="ES Wake" />
           </div>
-          {isHousehold ? (
+          {isHousehold && shareStyle === 'photo' && photoUrl ? (
+            <div className="wrapped-final-photo-content wrapped-final-household-photo-content">
+              <div className="wrapped-final-photo-kicker">{storyName} · {wrapped.year}</div>
+              <div className="wrapped-final-award">
+                <span>RIDE TOGETHER.</span>
+              </div>
+              <div className="wrapped-final-household-photo-stats">
+                {wrapped.riderBreakdown.map(rider => (
+                  <div key={rider.name}>
+                    <b>{rider.name}</b>
+                    <strong>{rider.waterMinutes.toLocaleString('en-US')}</strong>
+                    <span>MINUTES</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : isHousehold ? (
             <>
               <div className="wrapped-final-name">{storyName}</div>
               <div className="wrapped-final-award">
