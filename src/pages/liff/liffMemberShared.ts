@@ -303,7 +303,28 @@ export async function fetchLiffMemberTransactions(
   return Array.isArray(result.transactions) ? result.transactions : []
 }
 
-export interface LiffMemberWrapped {
+export interface LiffCompetitionAward {
+  event_name: string
+  event_date: string
+  event_end_date: string | null
+  location: string
+  is_overseas: boolean
+  athlete_name: string
+  sport: 'Wakeboard' | 'Wakesurf'
+  division: string
+  placement_rank: number
+}
+
+interface LiffMemberWrappedBase {
+  wrapped_mode?: 'full'
+  year: number
+  display_name: string
+  awards?: LiffCompetitionAward[]
+  hide_coach_panel?: boolean
+}
+
+export interface LiffFullMemberWrapped extends LiffMemberWrappedBase {
+  wrapped_mode?: 'full'
   year: number
   cutoff_date: string
   display_name: string
@@ -365,6 +386,8 @@ export interface LiffMemberWrapped {
   title_copy: string | null
 }
 
+export type LiffMemberWrapped = LiffFullMemberWrapped
+
 export async function fetchLiffMemberWrapped(year = 2026): Promise<LiffMemberWrapped | null> {
   const result = await callLiffMemberApi<{
     success?: boolean
@@ -375,7 +398,7 @@ export async function fetchLiffMemberWrapped(year = 2026): Promise<LiffMemberWra
   return result.wrapped ?? null
 }
 
-export interface LiffMemberWrappedPreview extends LiffMemberWrapped {
+export interface LiffMemberWrappedPreview extends LiffFullMemberWrapped {
   member_id: string
   is_published: boolean
 }

@@ -10,6 +10,8 @@ import { resolveRuntimeLiffId } from './liffUrl'
 import {
   fetchLiffMemberWrapped,
   fetchLiffMemberWrappedPreviews,
+  type LiffCompetitionAward,
+  type LiffFullMemberWrapped,
   type LiffMemberWrapped,
   type LiffMemberWrappedPreview,
 } from './liffMemberShared'
@@ -18,7 +20,6 @@ import { useLiffMember } from './useLiffMember'
 const BACKGROUND = '#050505'
 const ACCENT = '#ffffff'
 const CYAN = '#37d9f0'
-const PANEL_COUNT = 6
 const MING_MEMBER_ID = '3ba83648-1f69-418a-8939-76a83e7014cb'
 
 interface CoachBreakdown {
@@ -72,6 +73,8 @@ interface WrappedViewData {
   boatPercent: number
   peakMonth: string
   peakMinutes: number
+  awards: LiffCompetitionAward[]
+  hideCoachPanel: boolean
 }
 
 interface WrappedPreviewControls {
@@ -80,7 +83,7 @@ interface WrappedPreviewControls {
   onSelect: (memberId: string) => void
 }
 
-function toWrappedViewData(data: LiffMemberWrapped): WrappedViewData {
+function toWrappedViewData(data: LiffFullMemberWrapped): WrappedViewData {
   const coachBreakdown = data.coach_breakdown?.length
     ? data.coach_breakdown.map(coach => ({
         name: coach.name,
@@ -135,6 +138,8 @@ function toWrappedViewData(data: LiffMemberWrapped): WrappedViewData {
     boatPercent: data.top_boat_percent,
     peakMonth: data.peak_month || '',
     peakMinutes: data.peak_month_minutes,
+    awards: data.awards ?? [],
+    hideCoachPanel: data.hide_coach_panel === true,
   }
 }
 
@@ -412,6 +417,41 @@ function BrandMark() {
   )
 }
 
+function formatPlacement(rank: number) {
+  if (rank === 1) return '1ST'
+  if (rank === 2) return '2ND'
+  if (rank === 3) return '3RD'
+  return `${rank}TH`
+}
+
+function formatAwardDate(award: LiffCompetitionAward) {
+  const start = award.event_date.slice(5).replace('-', '.')
+  if (!award.event_end_date || award.event_end_date === award.event_date) return start
+  return `${start}–${award.event_end_date.slice(5).replace('-', '.')}`
+}
+
+function AwardRows({ awards }: { awards: LiffCompetitionAward[] }) {
+  return (
+    <div className="wrapped-award-list" aria-label="賽事獲獎紀錄">
+      {awards.map((award, index) => (
+        <article
+          className={`wrapped-award-row rank-${Math.min(award.placement_rank, 4)}`}
+          key={`${award.event_name}-${award.athlete_name}-${award.division}-${index}`}
+        >
+          <strong>{formatPlacement(award.placement_rank)}</strong>
+          <div>
+            <b>{award.athlete_name}</b>
+            <span>{award.division}</span>
+            <small>
+              {formatAwardDate(award)} · {award.event_name}
+            </small>
+          </div>
+        </article>
+      ))}
+    </div>
+  )
+}
+
 function useCountUp(target: number, enabled: boolean, duration = 1100) {
   const [value, setValue] = useState(0)
 
@@ -519,6 +559,12 @@ function WrappedStory({
         .map(rider => rider.name.toLocaleUpperCase('en-US'))
         .join(' & ')
     : wrapped.name
+  const coachPanelIndex = wrapped.hideCoachPanel ? null : 2
+  const boatPanelIndex = wrapped.hideCoachPanel ? 2 : 3
+  const titlePanelIndex = boatPanelIndex + 1
+  const awardPanelIndex = wrapped.awards.length > 0 ? titlePanelIndex + 1 : null
+  const finalPanelIndex = (awardPanelIndex ?? titlePanelIndex) + 1
+  const panelCount = finalPanelIndex + 1
 
   useEffect(() => () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl)
@@ -696,7 +742,7 @@ function WrappedStory({
           left: 18px;
           right: 18px;
           display: grid;
-          grid-template-columns: repeat(${PANEL_COUNT}, 1fr);
+          grid-template-columns: repeat(${panelCount}, 1fr);
           gap: 5px;
         }
         .wrapped-progress button {
@@ -1252,6 +1298,81 @@ function WrappedStory({
           font: 700 12px/1 Arial, sans-serif;
           letter-spacing: .08em;
         }
+        .wrapped-awards-panel {
+          background:
+            radial-gradient(circle at 92% 14%, rgba(55,217,240,.13), transparent 38%),
+            #050505;
+        }
+        .wrapped-awards-heading {
+          position: relative;
+          z-index: 1;
+          margin: 0 0 18px;
+          font: 900 clamp(42px, 14vw, 68px)/.82 Arial Black, Arial, var(--font-ui);
+          letter-spacing: -.065em;
+        }
+        .wrapped-awards-heading span { color: var(--wrapped-cyan); }
+        .wrapped-awards-summary {
+          position: relative;
+          z-index: 1;
+          margin: 0 0 16px;
+          color: rgba(255,255,255,.48);
+          font: 800 10px/1.4 Arial, var(--font-ui);
+          letter-spacing: .08em;
+        }
+        .wrapped-award-list {
+          position: relative;
+          z-index: 1;
+          display: grid;
+          gap: 7px;
+          max-height: 58svh;
+          padding-right: 4px;
+          overflow-y: auto;
+          overscroll-behavior: contain;
+          scrollbar-width: thin;
+        }
+        .wrapped-award-row {
+          display: grid;
+          grid-template-columns: 54px minmax(0, 1fr);
+          gap: 12px;
+          padding: 12px 13px;
+          border: 1px solid rgba(255,255,255,.1);
+          border-radius: 14px;
+          background: rgba(255,255,255,.035);
+        }
+        .wrapped-award-row > strong {
+          color: rgba(255,255,255,.65);
+          font: 900 20px/1 Arial Black, Arial, sans-serif;
+          letter-spacing: -.04em;
+        }
+        .wrapped-award-row.rank-1 > strong { color: #f5d56c; }
+        .wrapped-award-row.rank-2 > strong { color: #d5dbe4; }
+        .wrapped-award-row.rank-3 > strong { color: #cf9368; }
+        .wrapped-award-row div { min-width: 0; }
+        .wrapped-award-row b,
+        .wrapped-award-row span,
+        .wrapped-award-row small { display: block; }
+        .wrapped-award-row b {
+          color: #fff;
+          font-size: 13px;
+          line-height: 1;
+        }
+        .wrapped-award-row span {
+          margin-top: 5px;
+          overflow: hidden;
+          color: var(--wrapped-cyan);
+          font: 800 10px/1.15 Arial, var(--font-ui);
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .wrapped-award-row small {
+          margin-top: 6px;
+          overflow: hidden;
+          color: rgba(255,255,255,.42);
+          font-size: 8px;
+          line-height: 1.25;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
         .wrapped-final { background: #080808; }
         .wrapped-final-card {
           position: relative;
@@ -1623,7 +1744,7 @@ function WrappedStory({
       `}</style>
 
       <nav className="wrapped-progress" aria-label="年度回顧頁面進度">
-        {Array.from({ length: PANEL_COUNT }, (_, index) => (
+        {Array.from({ length: panelCount }, (_, index) => (
           <button
             key={index}
             type="button"
@@ -1749,10 +1870,11 @@ function WrappedStory({
         <div data-reveal="late"><ScrollHint onNext={() => goToPanel(2)} /></div>
       </section>
 
+      {coachPanelIndex !== null && (
       <section
-        ref={panelRef(2)}
-        data-panel-index="2"
-        data-active={activePanel === 2}
+        ref={panelRef(coachPanelIndex)}
+        data-panel-index={coachPanelIndex}
+        data-active={activePanel === coachPanelIndex}
         className="wrapped-panel wrapped-coach-panel"
       >
         <BrandMark />
@@ -1844,13 +1966,14 @@ function WrappedStory({
             MINUTES BY COACH
           </p>
         </div>
-        <div data-reveal="late"><ScrollHint onNext={() => goToPanel(3)} /></div>
+        <div data-reveal="late"><ScrollHint onNext={() => goToPanel(boatPanelIndex)} /></div>
       </section>
+      )}
 
       <section
-        ref={panelRef(3)}
-        data-panel-index="3"
-        data-active={activePanel === 3}
+        ref={panelRef(boatPanelIndex)}
+        data-panel-index={boatPanelIndex}
+        data-active={activePanel === boatPanelIndex}
         className="wrapped-panel wrapped-boat-panel"
       >
         <BrandMark />
@@ -1887,13 +2010,13 @@ function WrappedStory({
             </>
           )}
         </div>
-        <div data-reveal="late"><ScrollHint onNext={() => goToPanel(4)} /></div>
+        <div data-reveal="late"><ScrollHint onNext={() => goToPanel(titlePanelIndex)} /></div>
       </section>
 
       <section
-        ref={panelRef(4)}
-        data-panel-index="4"
-        data-active={activePanel === 4}
+        ref={panelRef(titlePanelIndex)}
+        data-panel-index={titlePanelIndex}
+        data-active={activePanel === titlePanelIndex}
         className="wrapped-panel wrapped-title-panel"
       >
         <BrandMark />
@@ -1924,13 +2047,39 @@ function WrappedStory({
             </>
           )}
         </div>
-        <div data-reveal="late"><ScrollHint onNext={() => goToPanel(5)} /></div>
+        <div data-reveal="late">
+          <ScrollHint onNext={() => goToPanel(awardPanelIndex ?? finalPanelIndex)} />
+        </div>
       </section>
 
+      {awardPanelIndex !== null && (
+        <section
+          ref={panelRef(awardPanelIndex)}
+          data-panel-index={awardPanelIndex}
+          data-active={activePanel === awardPanelIndex}
+          className="wrapped-panel wrapped-awards-panel"
+        >
+          <BrandMark />
+          <div data-reveal>
+            <div className="wrapped-kicker">Competition honors</div>
+            <h2 className="wrapped-awards-heading">
+              {wrapped.awards.length}<br /><span>RESULTS.</span>
+            </h2>
+            <p className="wrapped-awards-summary">
+              DATE · ATHLETE · DIVISION · PLACEMENT
+            </p>
+            <AwardRows awards={wrapped.awards} />
+          </div>
+          <div data-reveal="late">
+            <ScrollHint onNext={() => goToPanel(finalPanelIndex)} />
+          </div>
+        </section>
+      )}
+
       <section
-        ref={panelRef(5)}
-        data-panel-index="5"
-        data-active={activePanel === 5}
+        ref={panelRef(finalPanelIndex)}
+        data-panel-index={finalPanelIndex}
+        data-active={activePanel === finalPanelIndex}
         className="wrapped-panel wrapped-final"
       >
         <BrandMark />
