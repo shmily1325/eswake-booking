@@ -1954,7 +1954,7 @@ function WrappedStory({
 
       {previewControls && (
         <label className="wrapped-preview-switcher">
-          <span>MING · PREVIEW</span>
+          <span>ADMIN · PREVIEW</span>
           <select
             aria-label="切換會員年度回顧預覽"
             value={previewControls.selectedMemberId}
@@ -2588,6 +2588,7 @@ export function WrappedDemo() {
   const [wrappedChecked, setWrappedChecked] = useState(false)
   const [wrappedError, setWrappedError] = useState<string | null>(null)
   const [previewOptions, setPreviewOptions] = useState<LiffMemberWrappedPreview[]>([])
+  const [previewLoading, setPreviewLoading] = useState(false)
   const [selectedPreviewMemberId, setSelectedPreviewMemberId] = useState(MING_MEMBER_ID)
   const memberId = member?.id
 
@@ -2618,11 +2619,13 @@ export function WrappedDemo() {
   }, [memberId])
 
   useEffect(() => {
-    if (memberId !== MING_MEMBER_ID) {
+    if (!memberId) {
       setPreviewOptions([])
+      setPreviewLoading(false)
       return
     }
     let active = true
+    setPreviewLoading(true)
     void fetchLiffMemberWrappedPreviews().then((previews) => {
       if (!active) return
       setPreviewOptions(previews)
@@ -2634,6 +2637,8 @@ export function WrappedDemo() {
     }).catch((previewError: unknown) => {
       console.error('年度回顧預覽載入失敗', previewError)
       if (active) setPreviewOptions([])
+    }).finally(() => {
+      if (active) setPreviewLoading(false)
     })
     return () => {
       active = false
@@ -2651,16 +2656,21 @@ export function WrappedDemo() {
       />
     )
   }
-  if (loading || wrappedLoading || (member && !wrappedChecked)) {
+  if (
+    loading ||
+    wrappedLoading ||
+    (member && !wrappedChecked) ||
+    (!wrapped && previewLoading)
+  ) {
     return <LiffBootScreen label="準備年度回顧…" />
   }
   if (shouldShowBindingForm) return <BindingForm {...bindingFormProps} />
-  if (!member || !wrapped) return <UnavailableView />
-
   const selectedPreview = previewOptions.find(
     preview => preview.member_id === selectedPreviewMemberId,
   )
+  if (!member || (!wrapped && !selectedPreview)) return <UnavailableView />
   const displayedWrapped = selectedPreview ?? wrapped
+  if (!displayedWrapped) return <UnavailableView />
 
   return (
     <WrappedStory
