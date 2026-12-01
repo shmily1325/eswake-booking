@@ -220,8 +220,8 @@ async function createWrappedCard(
   context.fillRect(0, 0, canvas.width, canvas.height)
 
   const isHousehold = wrapped.riderBreakdown.length > 0
-  const hasPhoto = Boolean(options.photoUrl) && !isHousehold
-  if (options.photoUrl && !isHousehold) {
+  const hasPhoto = Boolean(options.photoUrl)
+  if (options.photoUrl) {
     const photo = await loadImage(options.photoUrl)
     const scale = Math.max(canvas.width / photo.naturalWidth, canvas.height / photo.naturalHeight) * 1.1
     const width = photo.naturalWidth * scale
@@ -271,7 +271,29 @@ async function createWrappedCard(
 
   const titleLines = splitWrappedTitle(wrapped.title)
 
-  if (hasPhoto) {
+  if (hasPhoto && isHousehold) {
+    const householdName = wrapped.riderBreakdown
+      .map(rider => rider.name.toLocaleUpperCase('en-US'))
+      .join(' & ')
+    context.fillStyle = 'rgba(255,255,255,.76)'
+    context.font = '800 29px Arial, "Noto Sans TC", sans-serif'
+    context.fillText(`${householdName} · ${wrapped.year}`, 72, 1390)
+    context.fillStyle = CYAN
+    context.font = '900 90px Arial, sans-serif'
+    context.fillText('RIDE TOGETHER.', 66, 1500)
+
+    wrapped.riderBreakdown.forEach((rider, index) => {
+      const y = 1605 + index * 120
+      context.fillStyle = ACCENT
+      context.font = '800 34px Arial, "Noto Sans TC", sans-serif'
+      context.fillText(rider.name, 72, y)
+      context.font = '900 70px Arial, sans-serif'
+      context.fillText(rider.waterMinutes.toLocaleString('en-US'), 330, y)
+      context.fillStyle = 'rgba(255,255,255,.58)'
+      context.font = '700 22px Arial, sans-serif'
+      context.fillText('MINUTES', 650, y)
+    })
+  } else if (hasPhoto) {
     const titleFontSize = titleLines.length > 1 ? 100 : 116
     const titleTopY = 1490 - titleFontSize * .92 * (titleLines.length - 1)
 
@@ -772,6 +794,37 @@ function WrappedStory({
           overflow-wrap: anywhere;
         }
         .wrapped-display.small { font-size: clamp(52px, 18vw, 88px); }
+        .wrapped-household-cover {
+          position: relative;
+          z-index: 1;
+          display: grid;
+          margin: 0;
+          font-family: Arial Black, Arial, var(--font-ui);
+          font-weight: 900;
+          letter-spacing: -.065em;
+          line-height: .82;
+        }
+        .wrapped-household-cover span {
+          display: block;
+          font-size: clamp(54px, 18vw, 88px);
+          overflow-wrap: normal;
+          word-break: keep-all;
+        }
+        .wrapped-household-cover i {
+          margin: 7px 0;
+          color: rgba(255,255,255,.35);
+          font: 900 20px/1 Arial, sans-serif;
+          font-style: normal;
+          letter-spacing: 0;
+        }
+        .wrapped-household-cover em {
+          display: block;
+          margin-top: 18px;
+          color: var(--wrapped-cyan);
+          font: 900 clamp(27px, 9vw, 42px)/.9 Arial Black, Arial, sans-serif;
+          font-style: normal;
+          letter-spacing: -.045em;
+        }
         .wrapped-subtitle {
           position: relative;
           z-index: 1;
@@ -860,6 +913,13 @@ function WrappedStory({
           color: rgba(255,255,255,.45);
           font: 750 10px/1.35 Arial, var(--font-ui);
           letter-spacing: .06em;
+        }
+        .wrapped-household-card .wrapped-metric-unit {
+          display: inline;
+          margin-left: 5px;
+          color: rgba(255,255,255,.5);
+          font: 850 .34em/1 Arial, sans-serif;
+          letter-spacing: .04em;
         }
         .wrapped-household-card dl {
           display: grid;
@@ -984,6 +1044,11 @@ function WrappedStory({
         .wrapped-coach-stats strong {
           display: block;
           font: 900 14px/1 Arial, sans-serif;
+        }
+        .wrapped-coach-stats strong small {
+          color: rgba(255,255,255,.48);
+          font-size: 8px;
+          letter-spacing: .04em;
         }
         .wrapped-coach-stats span {
           display: block;
@@ -1242,6 +1307,35 @@ function WrappedStory({
           margin-top: 20px;
           font-size: clamp(46px, 14vw, 64px);
         }
+        .wrapped-final-household-photo-stats {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px;
+          margin-top: 22px;
+        }
+        .wrapped-final-household-photo-stats div {
+          padding-top: 10px;
+          border-top: 1px solid rgba(255,255,255,.25);
+        }
+        .wrapped-final-household-photo-stats b,
+        .wrapped-final-household-photo-stats strong,
+        .wrapped-final-household-photo-stats span {
+          display: block;
+        }
+        .wrapped-final-household-photo-stats b {
+          color: var(--wrapped-cyan);
+          font-size: 11px;
+        }
+        .wrapped-final-household-photo-stats strong {
+          margin-top: 5px;
+          font: 900 26px/1 Arial, sans-serif;
+        }
+        .wrapped-final-household-photo-stats span {
+          margin-top: 4px;
+          color: rgba(255,255,255,.56);
+          font-size: 8px;
+          letter-spacing: .1em;
+        }
         .wrapped-final-card:not(.has-photo) .wrapped-final-award {
           opacity: 0;
           clip-path: inset(0 0 100% 0);
@@ -1465,11 +1559,20 @@ function WrappedStory({
         <BrandMark />
         <div data-reveal>
           <div className="wrapped-kicker">ES Wake · {wrapped.year}</div>
-          <h1 className="wrapped-display">
-            {storyName}’S<br />
-            YEAR ON<br />
-            <span className="wrapped-cyan">THE WATER.</span>
-          </h1>
+          {isHousehold ? (
+            <h1 className="wrapped-household-cover">
+              <span>{wrapped.riderBreakdown[0]?.name}</span>
+              <i>&amp;</i>
+              <span>{wrapped.riderBreakdown[1]?.name}</span>
+              <em>YEAR ON THE WATER.</em>
+            </h1>
+          ) : (
+            <h1 className="wrapped-display">
+              {storyName}’S<br />
+              YEAR ON<br />
+              <span className="wrapped-cyan">THE WATER.</span>
+            </h1>
+          )}
         </div>
         <div data-reveal="late"><ScrollHint initial onNext={() => goToPanel(1)} /></div>
       </section>
@@ -1483,7 +1586,23 @@ function WrappedStory({
         <BrandMark />
         <div data-reveal>
           <div className="wrapped-kicker">Time on the water</div>
-          {isHousehold ? (
+          {isHousehold && shareStyle === 'photo' && photoUrl ? (
+            <div className="wrapped-final-photo-content">
+              <div className="wrapped-final-photo-kicker">{storyName} · {wrapped.year}</div>
+              <div className="wrapped-final-award">
+                <span>RIDE TOGETHER</span>
+              </div>
+              <div className="wrapped-final-household-photo-stats">
+                {wrapped.riderBreakdown.map(rider => (
+                  <div key={rider.name}>
+                    <b>{rider.name}</b>
+                    <strong>{rider.waterMinutes.toLocaleString('en-US')}</strong>
+                    <span>MINUTES</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : isHousehold ? (
             <>
               <h2 className="wrapped-household-heading">
                 <span>2</span> RIDERS
@@ -1492,13 +1611,16 @@ function WrappedStory({
                 {wrapped.riderBreakdown.map(rider => (
                   <article className="wrapped-household-card" key={rider.name}>
                     <h3>{rider.name}</h3>
-                    <strong>{rider.waterMinutes.toLocaleString('en-US')}</strong>
-                    <span>MIN · {rider.waterSessions} 筆</span>
+                    <strong>
+                      {rider.waterMinutes.toLocaleString('en-US')}
+                      <small className="wrapped-metric-unit">MIN</small>
+                    </strong>
+                    <span>{rider.waterSessions} RIDES</span>
                   </article>
                 ))}
               </div>
               <p className="wrapped-household-total">
-                TOTAL / {wrapped.waterMinutes.toLocaleString('en-US')} MIN
+                TOTAL · {wrapped.waterMinutes.toLocaleString('en-US')} MINUTES
               </p>
             </>
           ) : (
@@ -1561,8 +1683,10 @@ function WrappedStory({
                     </div>
                   </div>
                   <div className="wrapped-coach-stats">
-                    <strong>{coach.minutes.toLocaleString('en-US')}</strong>
-                    <span>MIN · {coach.sessions} 筆</span>
+                    <strong>
+                      {coach.minutes.toLocaleString('en-US')} <small>MIN</small>
+                    </strong>
+                    <span>{coach.sessions} RIDES</span>
                   </div>
                 </div>
               )
@@ -1595,7 +1719,7 @@ function WrappedStory({
                     <h3>{rider.name}</h3>
                     <strong>{rider.boat}</strong>
                     <span>
-                      {rider.boatMinutes.toLocaleString('en-US')} MIN · {rider.boatPercent}%
+                      {rider.boatMinutes.toLocaleString('en-US')} MINUTES · {rider.boatPercent}%
                     </span>
                   </article>
                 ))}
@@ -1667,14 +1791,14 @@ function WrappedStory({
         <BrandMark />
         <div
           className={`wrapped-final-card ${
-            !isHousehold && shareStyle === 'photo' && photoUrl ? 'has-photo' : ''
+            shareStyle === 'photo' && photoUrl ? 'has-photo' : ''
           }`}
           onPointerDown={handlePhotoPointerDown}
           onPointerMove={handlePhotoPointerMove}
           onPointerUp={handlePhotoPointerEnd}
           onPointerCancel={handlePhotoPointerEnd}
         >
-          {!isHousehold && shareStyle === 'photo' && photoUrl && (
+          {shareStyle === 'photo' && photoUrl && (
             <img
               className="wrapped-final-photo"
               src={photoUrl}
@@ -1700,8 +1824,8 @@ function WrappedStory({
                 {wrapped.riderBreakdown.map(rider => (
                   <div className="wrapped-household-title-card" key={rider.name}>
                     <b>{rider.name}</b>
-                    <strong>{rider.waterMinutes.toLocaleString('en-US')} MIN</strong>
-                    <p>{rider.title}</p>
+                    <strong>{rider.waterMinutes.toLocaleString('en-US')}</strong>
+                    <p>MINUTES · {rider.title}</p>
                   </div>
                 ))}
               </div>
@@ -1740,10 +1864,10 @@ function WrappedStory({
         </div>
         <div data-reveal="late">
           <div className="wrapped-share-editor">
-            {!isHousehold && photoUrl && (
+            {photoUrl && (
               <p className="wrapped-photo-position-hint">上下拖曳照片調整位置</p>
             )}
-            {!isHousehold && <div className="wrapped-photo-controls">
+            <div className="wrapped-photo-controls">
               <label className="wrapped-photo-picker">
                 {photoUrl ? '更換照片' : '加入照片'}
                 <input type="file" accept="image/*" onChange={handlePhotoChange} />
@@ -1762,7 +1886,7 @@ function WrappedStory({
                   使用純文字版
                 </button>
               )}
-            </div>}
+            </div>
           </div>
           <div className="wrapped-actions">
             <button className="wrapped-action primary" type="button" disabled={generating} onClick={() => void handleShare()}>
