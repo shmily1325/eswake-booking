@@ -405,6 +405,30 @@ async function createWrappedCard(
     context.fillText('RIDE TOGETHER.  ES WAKE SCHOOL', 72, 1700)
   }
 
+  const medals = getMedalCounts(wrapped.awards)
+  if (medals.gold + medals.silver + medals.bronze > 0) {
+    context.strokeStyle = 'rgba(255,255,255,.2)'
+    context.lineWidth = 2
+    context.beginPath()
+    context.moveTo(72, 1800)
+    context.lineTo(1008, 1800)
+    context.stroke()
+
+    try {
+      const trophy = await loadImage('/es-wake-trophy.svg')
+      context.drawImage(trophy, 72, 1824, 52, 52)
+    } catch {
+      // The medal text remains available if the icon asset cannot be loaded.
+    }
+    context.fillStyle = ACCENT
+    context.font = '900 31px Arial, "Noto Sans TC", sans-serif'
+    context.fillText(
+      `金 ${medals.gold}   銀 ${medals.silver}   銅 ${medals.bronze}`,
+      148,
+      1862,
+    )
+  }
+
   return canvasToBlob(canvas)
 }
 
@@ -418,16 +442,58 @@ function BrandMark() {
 }
 
 function formatPlacement(rank: number) {
-  if (rank === 1) return '1ST'
-  if (rank === 2) return '2ND'
-  if (rank === 3) return '3RD'
-  return `${rank}TH`
+  if (rank === 1) return '金'
+  if (rank === 2) return '銀'
+  if (rank === 3) return '銅'
+  return `第 ${rank} 名`
 }
 
 function formatAwardDate(award: LiffCompetitionAward) {
   const start = award.event_date.slice(5).replace('-', '.')
   if (!award.event_end_date || award.event_end_date === award.event_date) return start
   return `${start}–${award.event_end_date.slice(5).replace('-', '.')}`
+}
+
+function formatSport(sport: LiffCompetitionAward['sport']) {
+  return sport === 'Wakesurf' ? 'WS' : 'WB'
+}
+
+function formatEventLabel(award: LiffCompetitionAward) {
+  const labels: Record<string, string> = {
+    '2026 新北國際滑水賽': '2026 新北國際滑水賽',
+    '115 年度拖艇滑水國家代表隊選拔': '115 年度拖艇滑水國家代表隊選拔',
+    'WAKE UP FESTIVAL': 'WAKE UP FESTIVAL · KOREA',
+    'CWSA X-CUBE CUP': 'CWSA X-CUBE CUP · CHIBA',
+    '2026 CWSA Wakesurf World Tour - TPE': 'CWSA WORLD TOUR · TPE',
+    '2026 三岔湖熊貓盃滑水公開賽': '2026 三岔湖熊貓盃滑水公開賽 · 成都',
+    '2026 CWSA Wakesurfing Asian Championship': 'CWSA ASIAN CHAMPIONSHIP · SEOUL',
+    '2026 Chinese Taipei Wake Open': 'CHINESE TAIPEI WAKE OPEN · TAIPEI',
+    '115 學年度全國盃滑水錦標賽': '115 學年度全國盃滑水錦標賽 · 新北',
+    '2026 CWSA Wakesurf World Championships': 'CWSA WORLD CHAMPIONSHIP · JAPAN',
+    '2026 IWWF Asia Wakefest Hong Kong International': 'IWWF ASIA WAKEFEST · HONG KONG',
+    '2026 IWWF World Wakesurf Championships': 'IWWF WORLD WAKESURF CHAMPIONSHIPS · HANGZHOU',
+  }
+  return labels[award.event_name] ?? `${award.event_name} · ${award.location}`
+}
+
+function getMedalCounts(awards: LiffCompetitionAward[]) {
+  return {
+    gold: awards.filter(award => award.placement_rank === 1).length,
+    silver: awards.filter(award => award.placement_rank === 2).length,
+    bronze: awards.filter(award => award.placement_rank === 3).length,
+  }
+}
+
+function MedalSummary({ awards }: { awards: LiffCompetitionAward[] }) {
+  const medals = getMedalCounts(awards)
+  return (
+    <div className="wrapped-medal-summary">
+      <img src="/es-wake-trophy.svg" alt="" />
+      <span><b>金</b> {medals.gold}</span>
+      <span><b>銀</b> {medals.silver}</span>
+      <span><b>銅</b> {medals.bronze}</span>
+    </div>
+  )
 }
 
 function AwardRows({ awards }: { awards: LiffCompetitionAward[] }) {
@@ -441,9 +507,9 @@ function AwardRows({ awards }: { awards: LiffCompetitionAward[] }) {
           <strong>{formatPlacement(award.placement_rank)}</strong>
           <div>
             <b>{award.athlete_name}</b>
-            <span>{award.division}</span>
+            <span>{formatSport(award.sport)} · {award.division}</span>
             <small>
-              {formatAwardDate(award)} · {award.event_name}
+              {formatAwardDate(award)} · {formatEventLabel(award)}
             </small>
           </div>
         </article>
@@ -559,11 +625,25 @@ function WrappedStory({
         .map(rider => rider.name.toLocaleUpperCase('en-US'))
         .join(' & ')
     : wrapped.name
+  const medalAwards = wrapped.awards.filter(award => award.placement_rank <= 3)
+  const awardGroups = Array.from(
+    medalAwards
+      .reduce((groups, award) => {
+        const current = groups.get(award.athlete_name) ?? []
+        current.push(award)
+        groups.set(award.athlete_name, current)
+        return groups
+      }, new Map<string, LiffCompetitionAward[]>())
+      .entries(),
+    ([athleteName, awards]) => ({ athleteName, awards }),
+  )
   const coachPanelIndex = wrapped.hideCoachPanel ? null : 2
   const boatPanelIndex = wrapped.hideCoachPanel ? 2 : 3
   const titlePanelIndex = boatPanelIndex + 1
-  const awardPanelIndex = wrapped.awards.length > 0 ? titlePanelIndex + 1 : null
-  const finalPanelIndex = (awardPanelIndex ?? titlePanelIndex) + 1
+  const awardPanelStartIndex = awardGroups.length > 0 ? titlePanelIndex + 1 : null
+  const finalPanelIndex = awardPanelStartIndex === null
+    ? titlePanelIndex + 1
+    : awardPanelStartIndex + awardGroups.length
   const panelCount = finalPanelIndex + 1
 
   useEffect(() => () => {
@@ -1319,11 +1399,69 @@ function WrappedStory({
           font: 800 10px/1.4 Arial, var(--font-ui);
           letter-spacing: .08em;
         }
+        .wrapped-medal-summary {
+          position: relative;
+          z-index: 1;
+          display: flex;
+          align-items: center;
+          gap: 13px;
+          width: fit-content;
+          padding: 10px 0;
+          color: rgba(255,255,255,.78);
+          font: 900 13px/1 Arial, var(--font-ui);
+        }
+        .wrapped-medal-summary img {
+          width: 34px;
+          height: 34px;
+          object-fit: contain;
+        }
+        .wrapped-medal-summary span { white-space: nowrap; }
+        .wrapped-medal-summary b { color: #fff; }
+        .wrapped-award-single {
+          position: relative;
+          z-index: 1;
+          width: min(100%, 420px);
+          margin-top: 28px;
+        }
+        .wrapped-award-single-rank {
+          color: #cf9368;
+          font: 900 clamp(104px, 36vw, 174px)/.72 Arial Black, Arial, sans-serif;
+          letter-spacing: -.09em;
+        }
+        .wrapped-award-single[data-rank="1"] .wrapped-award-single-rank { color: #f5d56c; }
+        .wrapped-award-single[data-rank="2"] .wrapped-award-single-rank { color: #d5dbe4; }
+        .wrapped-award-single[data-rank="4"] .wrapped-award-single-rank { color: #fff; }
+        .wrapped-award-single h3 {
+          margin: 34px 0 0;
+          color: #fff;
+          font: 900 clamp(42px, 14vw, 68px)/.85 Arial Black, Arial, var(--font-ui);
+          letter-spacing: -.06em;
+        }
+        .wrapped-award-single .wrapped-award-division {
+          margin: 15px 0 0;
+          color: var(--wrapped-cyan);
+          font: 850 17px/1.2 Arial, var(--font-ui);
+        }
+        .wrapped-award-single .wrapped-award-event {
+          margin: 30px 0 0;
+          padding-top: 15px;
+          border-top: 1px solid rgba(255,255,255,.18);
+          color: rgba(255,255,255,.78);
+          font-size: 13px;
+          font-weight: 800;
+          line-height: 1.4;
+        }
+        .wrapped-award-single .wrapped-award-date {
+          margin: 8px 0 0;
+          color: rgba(255,255,255,.48);
+          font: 750 10px/1.3 Arial, var(--font-ui);
+          letter-spacing: .08em;
+        }
         .wrapped-award-list {
           position: relative;
           z-index: 1;
           display: grid;
-          gap: 7px;
+          gap: 0;
           max-height: 58svh;
           padding-right: 4px;
           overflow-y: auto;
@@ -1332,16 +1470,21 @@ function WrappedStory({
         }
         .wrapped-award-row {
           display: grid;
-          grid-template-columns: 54px minmax(0, 1fr);
-          gap: 12px;
-          padding: 12px 13px;
-          border: 1px solid rgba(255,255,255,.1);
-          border-radius: 14px;
-          background: rgba(255,255,255,.035);
+          grid-template-columns: 72px minmax(0, 1fr);
+          gap: 14px;
+          padding: 15px 5px 15px 12px;
+          border: 0;
+          border-top: 1px solid rgba(255,255,255,.15);
+          border-left: 3px solid rgba(255,255,255,.22);
+          background: transparent;
         }
+        .wrapped-award-row:last-child { border-bottom: 1px solid rgba(255,255,255,.15); }
+        .wrapped-award-row.rank-1 { border-left-color: #f5d56c; }
+        .wrapped-award-row.rank-2 { border-left-color: #d5dbe4; }
+        .wrapped-award-row.rank-3 { border-left-color: #cf9368; }
         .wrapped-award-row > strong {
           color: rgba(255,255,255,.65);
-          font: 900 20px/1 Arial Black, Arial, sans-serif;
+          font: 900 27px/.9 Arial Black, Arial, sans-serif;
           letter-spacing: -.04em;
         }
         .wrapped-award-row.rank-1 > strong { color: #f5d56c; }
@@ -1353,25 +1496,22 @@ function WrappedStory({
         .wrapped-award-row small { display: block; }
         .wrapped-award-row b {
           color: #fff;
-          font-size: 13px;
-          line-height: 1;
+          font-size: 17px;
+          line-height: .95;
         }
         .wrapped-award-row span {
-          margin-top: 5px;
+          margin-top: 7px;
           overflow: hidden;
           color: var(--wrapped-cyan);
-          font: 800 10px/1.15 Arial, var(--font-ui);
+          font: 800 10px/1.2 Arial, var(--font-ui);
           text-overflow: ellipsis;
           white-space: nowrap;
         }
         .wrapped-award-row small {
-          margin-top: 6px;
-          overflow: hidden;
-          color: rgba(255,255,255,.42);
-          font-size: 8px;
-          line-height: 1.25;
-          text-overflow: ellipsis;
-          white-space: nowrap;
+          margin-top: 8px;
+          color: rgba(255,255,255,.62);
+          font-size: 9px;
+          line-height: 1.35;
         }
         .wrapped-final { background: #080808; }
         .wrapped-final-card {
@@ -1405,6 +1545,12 @@ function WrappedStory({
           overflow: hidden;
         }
         .wrapped-final-card > :not(.wrapped-final-photo) { position: relative; z-index: 2; }
+        .wrapped-final-card > .wrapped-medal-summary {
+          width: 100%;
+          margin-top: 13px;
+          padding-top: 13px;
+          border-top: 1px solid rgba(255,255,255,.16);
+        }
         .wrapped-final-photo {
           position: absolute;
           inset: 0;
@@ -2048,33 +2194,58 @@ function WrappedStory({
           )}
         </div>
         <div data-reveal="late">
-          <ScrollHint onNext={() => goToPanel(awardPanelIndex ?? finalPanelIndex)} />
+          <ScrollHint onNext={() => goToPanel(awardPanelStartIndex ?? finalPanelIndex)} />
         </div>
       </section>
 
-      {awardPanelIndex !== null && (
-        <section
-          ref={panelRef(awardPanelIndex)}
-          data-panel-index={awardPanelIndex}
-          data-active={activePanel === awardPanelIndex}
-          className="wrapped-panel wrapped-awards-panel"
-        >
-          <BrandMark />
-          <div data-reveal>
-            <div className="wrapped-kicker">Competition honors</div>
-            <h2 className="wrapped-awards-heading">
-              {wrapped.awards.length}<br /><span>RESULTS.</span>
-            </h2>
-            <p className="wrapped-awards-summary">
-              DATE · ATHLETE · DIVISION · PLACEMENT
-            </p>
-            <AwardRows awards={wrapped.awards} />
-          </div>
-          <div data-reveal="late">
-            <ScrollHint onNext={() => goToPanel(finalPanelIndex)} />
-          </div>
-        </section>
-      )}
+      {awardPanelStartIndex !== null && awardGroups.map((group, groupIndex) => {
+        const panelIndex = awardPanelStartIndex + groupIndex
+        const singleAward = group.awards.length === 1 ? group.awards[0] : null
+        return (
+          <section
+            ref={panelRef(panelIndex)}
+            data-panel-index={panelIndex}
+            data-active={activePanel === panelIndex}
+            className="wrapped-panel wrapped-awards-panel"
+            key={group.athleteName}
+          >
+            <BrandMark />
+            <div data-reveal>
+              <div className="wrapped-kicker">Competition honors</div>
+              {singleAward ? (
+                <article
+                  className="wrapped-award-single"
+                  data-rank={singleAward.placement_rank}
+                >
+                  <div className="wrapped-award-single-rank">
+                    {formatPlacement(singleAward.placement_rank)}
+                  </div>
+                  <h3>{singleAward.athlete_name}</h3>
+                  <p className="wrapped-award-division">
+                    {formatSport(singleAward.sport)} · {singleAward.division}
+                  </p>
+                  <p className="wrapped-award-event">{formatEventLabel(singleAward)}</p>
+                  <p className="wrapped-award-date">{formatAwardDate(singleAward)}</p>
+                </article>
+              ) : (
+                <>
+                  <h2 className="wrapped-awards-heading">
+                    {group.athleteName}<br /><span>HONORS.</span>
+                  </h2>
+                  <MedalSummary awards={group.awards} />
+                  <p className="wrapped-awards-summary">
+                    DATE · WS/WB · DIVISION · MEDAL
+                  </p>
+                  <AwardRows awards={group.awards} />
+                </>
+              )}
+            </div>
+            <div data-reveal="late">
+              <ScrollHint onNext={() => goToPanel(panelIndex + 1)} />
+            </div>
+          </section>
+        )
+      })}
 
       <section
         ref={panelRef(finalPanelIndex)}
@@ -2171,6 +2342,7 @@ function WrappedStory({
               <div className="wrapped-final-signoff">RIDE TOGETHER.</div>
             </>
           )}
+          {medalAwards.length > 0 && <MedalSummary awards={medalAwards} />}
         </div>
         <div data-reveal="late">
           <div className="wrapped-share-editor">

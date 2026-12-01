@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Trophy">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M38 18h52v22c0 20-11 35-26 35S38 60 38 40V18Z" stroke="#37d9f0" stroke-width="8"/>
+    <path d="M38 28H20v10c0 15 9 25 23 27M90 28h18v10c0 15-9 25-23 27" stroke="#ffffff" stroke-width="7"/>
+    <path d="M64 76v20M44 110h40M50 96h28" stroke="#ffffff" stroke-width="8"/>
+  </g>
+</svg>
