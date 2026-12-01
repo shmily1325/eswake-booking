@@ -39,6 +39,11 @@ interface RiderBreakdown {
   totalSessions: number
   activeMonths: number
   coachNames: string[]
+  coachBreakdown: Array<{
+    name: string
+    minutes: number
+    sessions: number
+  }>
   boat: string
   boatMinutes: number
   boatPercent: number
@@ -116,6 +121,7 @@ function toWrappedViewData(data: LiffMemberWrapped): WrappedViewData {
       totalSessions: rider.total_sessions,
       activeMonths: rider.active_months,
       coachNames: rider.coach_breakdown.map(coach => coach.name),
+      coachBreakdown: rider.coach_breakdown,
       boat: rider.top_boat || 'ES WAKE',
       boatMinutes: rider.top_boat_minutes,
       boatPercent: rider.top_boat_percent,
@@ -794,6 +800,14 @@ function WrappedStory({
           overflow-wrap: anywhere;
         }
         .wrapped-display.small { font-size: clamp(52px, 18vw, 88px); }
+        .wrapped-display.household {
+          font-size: clamp(48px, 16.5vw, 82px);
+          line-height: .84;
+        }
+        .wrapped-household-name-secondary {
+          color: #fff;
+          white-space: nowrap;
+        }
         .wrapped-household-cover {
           position: relative;
           z-index: 1;
@@ -980,6 +994,17 @@ function WrappedStory({
           font-size: 11px;
           line-height: 1.45;
         }
+        .wrapped-household-title-list.is-story {
+          gap: 0;
+          border-top: 1px solid rgba(255,255,255,.12);
+        }
+        .wrapped-household-title-list.is-story .wrapped-household-title-card {
+          padding: 21px 2px;
+          border: 0;
+          border-bottom: 1px solid rgba(255,255,255,.12);
+          border-radius: 0;
+          background: transparent;
+        }
         .wrapped-coach-list {
           display: grid;
           gap: 7px;
@@ -1063,6 +1088,57 @@ function WrappedStory({
         .wrapped-coach-list.is-dense .wrapped-coach-row {
           min-height: 36px;
           padding-block: 5px;
+        }
+        .wrapped-household-coach-groups {
+          display: grid;
+          gap: 14px;
+        }
+        .wrapped-household-coach-group {
+          padding: 13px 14px;
+          border: 1px solid rgba(255,255,255,.1);
+          border-radius: 15px;
+          background: rgba(255,255,255,.035);
+        }
+        .wrapped-household-coach-group header {
+          display: flex;
+          align-items: baseline;
+          justify-content: space-between;
+          gap: 12px;
+          margin-bottom: 10px;
+        }
+        .wrapped-household-coach-group header b {
+          color: var(--wrapped-cyan);
+          font-size: 17px;
+        }
+        .wrapped-household-coach-group header span {
+          color: rgba(255,255,255,.5);
+          font: 800 10px/1 Arial, sans-serif;
+          letter-spacing: .06em;
+        }
+        .wrapped-household-coach-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 6px;
+        }
+        .wrapped-household-coach-chip {
+          display: flex;
+          align-items: baseline;
+          justify-content: space-between;
+          min-width: 0;
+          padding-top: 7px;
+          border-top: 1px solid rgba(255,255,255,.07);
+          gap: 5px;
+        }
+        .wrapped-household-coach-chip b {
+          overflow: hidden;
+          font-size: 11px;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .wrapped-household-coach-chip span {
+          flex: 0 0 auto;
+          color: rgba(255,255,255,.48);
+          font: 750 9px/1 Arial, sans-serif;
         }
         .wrapped-coach-note {
           margin: 10px 2px 0;
@@ -1560,11 +1636,13 @@ function WrappedStory({
         <div data-reveal>
           <div className="wrapped-kicker">ES Wake · {wrapped.year}</div>
           {isHousehold ? (
-            <h1 className="wrapped-household-cover">
-              <span>{wrapped.riderBreakdown[0]?.name}</span>
-              <i>&amp;</i>
-              <span>{wrapped.riderBreakdown[1]?.name}</span>
-              <em>YEAR ON THE WATER.</em>
+            <h1 className="wrapped-display household">
+              {wrapped.riderBreakdown[0]?.name.toLocaleUpperCase('en-US')}<br />
+              <span className="wrapped-household-name-secondary">
+                &amp; {wrapped.riderBreakdown[1]?.name.toLocaleUpperCase('en-US')}
+              </span><br />
+              YEAR ON<br />
+              <span className="wrapped-cyan">THE WATER.</span>
             </h1>
           ) : (
             <h1 className="wrapped-display">
@@ -1653,20 +1731,43 @@ function WrappedStory({
         <div className="wrapped-coach-content" data-reveal>
           <div className="wrapped-kicker">You didn’t ride alone.</div>
           <h2 className="wrapped-coach-heading">
-            <strong>{wrapped.coachBreakdown.length}</strong>
-            COACHES
+            {isHousehold ? (
+              <><strong>YOUR</strong> CREW.</>
+            ) : (
+              <><strong>{wrapped.coachBreakdown.length}</strong> COACHES</>
+            )}
           </h2>
-          <div
-            className={`wrapped-coach-list ${
-              wrapped.coachBreakdown.length > 6 ? 'is-dense' : ''
-            }`}
-            aria-label="各教練年度數據"
-          >
-            {wrapped.coachBreakdown.map((coach, index) => {
-              const riderName = wrapped.riderBreakdown.find(rider =>
-                rider.coachNames.includes(coach.name)
-              )?.name
-              return (
+          {isHousehold ? (
+            <div className="wrapped-household-coach-groups" aria-label="各滑手教練數據">
+              {wrapped.riderBreakdown.map(rider => (
+                <article className="wrapped-household-coach-group" key={rider.name}>
+                  <header>
+                    <b>{rider.name}</b>
+                    <span>
+                      {rider.coachBreakdown
+                        .reduce((total, coach) => total + coach.minutes, 0)
+                        .toLocaleString('en-US')} MIN
+                    </span>
+                  </header>
+                  <div className="wrapped-household-coach-grid">
+                    {rider.coachBreakdown.map(coach => (
+                      <div className="wrapped-household-coach-chip" key={coach.name}>
+                        <b>{coach.name}</b>
+                        <span>{coach.minutes.toLocaleString('en-US')}</span>
+                      </div>
+                    ))}
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div
+              className={`wrapped-coach-list ${
+                wrapped.coachBreakdown.length > 6 ? 'is-dense' : ''
+              }`}
+              aria-label="各教練年度數據"
+            >
+              {wrapped.coachBreakdown.map((coach, index) => (
                 <div className="wrapped-coach-row" key={coach.name}>
                   <span className="wrapped-coach-rank">
                     {String(index + 1).padStart(2, '0')}
@@ -1674,9 +1775,6 @@ function WrappedStory({
                   <div>
                     <div className="wrapped-coach-name-line">
                       <span className="wrapped-coach-name">{coach.name}</span>
-                      {riderName && (
-                        <span className="wrapped-rider-badge">{riderName}</span>
-                      )}
                     </div>
                     <div className="wrapped-coach-track" aria-hidden="true">
                       <span style={{ width: `${coach.percent}%` }} />
@@ -1689,9 +1787,9 @@ function WrappedStory({
                     <span>{coach.sessions} RIDES</span>
                   </div>
                 </div>
-              )
-            })}
-          </div>
+              ))}
+            </div>
+          )}
           <p className="wrapped-coach-note">
             MINUTES BY COACH
           </p>
@@ -1750,21 +1848,18 @@ function WrappedStory({
       >
         <BrandMark />
         <div data-reveal>
-          <div className="wrapped-kicker">Your 2026 title</div>
+          <div className="wrapped-kicker">
+            {isHousehold ? 'Your 2026 titles' : 'Your 2026 title'}
+          </div>
           {isHousehold ? (
-            <>
-              <h2 className="wrapped-household-heading">
-                TWO <span>TITLES</span>
-              </h2>
-              <div className="wrapped-household-title-list">
-                {wrapped.riderBreakdown.map(rider => (
+            <div className="wrapped-household-title-list is-story">
+                {wrapped.riderBreakdown.map((rider, index) => (
                   <article className="wrapped-household-title-card" key={rider.name}>
-                    <b>{rider.name} · {rider.totalSessions} RIDES</b>
+                    <b>{String(index + 1).padStart(2, '0')} · {rider.name}</b>
                     <strong>{rider.title}</strong>
                   </article>
                 ))}
-              </div>
-            </>
+            </div>
           ) : (
             <>
               <h2 className="wrapped-display small wrapped-cyan wrapped-title-word" style={{ whiteSpace: 'pre-line' }}>
