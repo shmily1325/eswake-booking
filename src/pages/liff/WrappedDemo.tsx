@@ -488,6 +488,15 @@ function WrappedStory({
     startOffset: number
   } | null>(null)
   const animatedMinutes = useCountUp(wrapped.waterMinutes, activePanel === 1)
+  const animatedFirstRiderMinutes = useCountUp(
+    wrapped.riderBreakdown[0]?.waterMinutes ?? 0,
+    activePanel === 1 && wrapped.riderBreakdown.length > 0,
+  )
+  const animatedSecondRiderMinutes = useCountUp(
+    wrapped.riderBreakdown[1]?.waterMinutes ?? 0,
+    activePanel === 1 && wrapped.riderBreakdown.length > 0,
+  )
+  const animatedRiderMinutes = [animatedFirstRiderMinutes, animatedSecondRiderMinutes]
   const titleLines = splitWrappedTitle(wrapped.title)
   const isHousehold = wrapped.riderBreakdown.length > 0
   const storyName = isHousehold
@@ -1639,7 +1648,7 @@ function WrappedStory({
             <h1 className="wrapped-display household">
               {wrapped.riderBreakdown[0]?.name.toLocaleUpperCase('en-US')}<br />
               <span className="wrapped-household-name-secondary">
-                &amp; {wrapped.riderBreakdown[1]?.name.toLocaleUpperCase('en-US')}
+                &amp; {wrapped.riderBreakdown[1]?.name.toLocaleUpperCase('en-US')}’S
               </span><br />
               YEAR ON<br />
               <span className="wrapped-cyan">THE WATER.</span>
@@ -1671,10 +1680,12 @@ function WrappedStory({
                 <span>RIDE TOGETHER</span>
               </div>
               <div className="wrapped-final-household-photo-stats">
-                {wrapped.riderBreakdown.map(rider => (
+                {wrapped.riderBreakdown.map((rider, index) => (
                   <div key={rider.name}>
                     <b>{rider.name}</b>
-                    <strong>{rider.waterMinutes.toLocaleString('en-US')}</strong>
+                    <strong>
+                      {(animatedRiderMinutes[index] ?? rider.waterMinutes).toLocaleString('en-US')}
+                    </strong>
                     <span>MINUTES</span>
                   </div>
                 ))}
@@ -1686,11 +1697,11 @@ function WrappedStory({
                 <span>2</span> RIDERS
               </h2>
               <div className="wrapped-household-grid">
-                {wrapped.riderBreakdown.map(rider => (
+                {wrapped.riderBreakdown.map((rider, index) => (
                   <article className="wrapped-household-card" key={rider.name}>
                     <h3>{rider.name}</h3>
                     <strong>
-                      {rider.waterMinutes.toLocaleString('en-US')}
+                      {(animatedRiderMinutes[index] ?? rider.waterMinutes).toLocaleString('en-US')}
                       <small className="wrapped-metric-unit">MIN</small>
                     </strong>
                     <span>{rider.waterSessions} RIDES</span>
