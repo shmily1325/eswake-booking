@@ -9,6 +9,8 @@ type Action =
   | 'transactions'
   | 'coachDesignatedBalances'
   | 'coachDesignatedHistory'
+  | 'wrapped'
+  | 'wrappedPreviews'
   | 'birthday'
 
 type LineProfile = {
@@ -245,6 +247,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           p_coach_id: coachId,
           p_limit: typeof limit === 'number' ? limit : 10,
           p_offset: typeof offset === 'number' ? offset : 0,
+        })
+        break
+      }
+      case 'wrapped': {
+        const year = bodyValue(req, 'year')
+        rpc = await supabase.rpc('get_liff_member_wrapped', {
+          p_line_user_id: lineUserId,
+          p_year: typeof year === 'number' ? year : 2026,
+        })
+        break
+      }
+      case 'wrappedPreviews': {
+        const year = bodyValue(req, 'year')
+        rpc = await supabase.rpc('get_liff_member_wrapped_previews', {
+          p_line_user_id: lineUserId,
+          p_year: typeof year === 'number' ? year : 2026,
         })
         break
       }

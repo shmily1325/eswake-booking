@@ -124,6 +124,41 @@ describe('LIFF member access API', () => {
     })
   })
 
+  it('loads only the verified LINE user wrapped record', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ client_id: '2008652154', expires_in: 3600, scope: 'profile' }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ userId: 'verified-line-user' }),
+      } as Response)
+    rpcMock.mockResolvedValue({
+      data: { success: true, wrapped: null },
+      error: null,
+    })
+    const response = responseMock()
+    const req = {
+      method: 'POST',
+      headers: { authorization: 'Bearer valid-token' },
+      body: {
+        action: 'wrapped',
+        year: 2026,
+        memberId: 'attacker-selected-member',
+      },
+    } as VercelRequest
+
+    await handler(req, response as unknown as VercelResponse)
+
+    expect(rpcMock).toHaveBeenCalledWith('get_liff_member_wrapped', {
+      p_line_user_id: 'verified-line-user',
+      p_year: 2026,
+    })
+    expect(response.status).toHaveBeenCalledWith(200)
+    expect(response.json).toHaveBeenCalledWith({ success: true, wrapped: null })
+  })
+
   it('rejects a valid LINE token issued for an unconfigured channel', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
       ok: true,

@@ -7,31 +7,129 @@ import { BindingForm } from './components/BindingForm'
 import { ErrorView } from './components/ErrorView'
 import { LiffBootScreen } from './LiffBootScreen'
 import { resolveRuntimeLiffId } from './liffUrl'
+import {
+  fetchLiffMemberWrapped,
+  fetchLiffMemberWrappedPreviews,
+  type LiffMemberWrapped,
+  type LiffMemberWrappedPreview,
+} from './liffMemberShared'
 import { useLiffMember } from './useLiffMember'
 
-const MING_MEMBER_ID = '3ba83648-1f69-418a-8939-76a83e7014cb'
 const BACKGROUND = '#050505'
 const ACCENT = '#ffffff'
 const CYAN = '#37d9f0'
 const PANEL_COUNT = 6
+const MING_MEMBER_ID = '3ba83648-1f69-418a-8939-76a83e7014cb'
 
-const wrapped = {
-  year: 2026,
-  name: 'MING',
-  title: 'ES 地縛靈',
-  titleCopy: '我們合理懷疑，你住在這裡。',
-  waterMinutes: 4940,
-  landMinutes: 1530,
-  sessions: 127,
-  waterSessions: 102,
-  waterHours: 82,
-  waterRemainingMinutes: 20,
-  coaches: ['阿寶', 'ED', 'Jerry'],
-  boat: 'G21',
-  boatMinutes: 3830,
-  boatPercent: 78,
-  peakMonth: 'SEPTEMBER',
-  peakMinutes: 1085,
+interface CoachBreakdown {
+  name: string
+  minutes: number
+  sessions: number
+  waterMinutes: number
+  landMinutes: number
+  percent: number
+}
+
+interface RiderBreakdown {
+  name: string
+  waterMinutes: number
+  waterSessions: number
+  landMinutes: number
+  totalMinutes: number
+  totalSessions: number
+  activeMonths: number
+  coachNames: string[]
+  boat: string
+  boatMinutes: number
+  boatPercent: number
+  peakMonth: string
+  peakMinutes: number
+  title: string
+  titleCopy: string
+}
+
+interface WrappedViewData {
+  year: number
+  name: string
+  title: string
+  titleCopy: string
+  waterMinutes: number
+  landMinutes: number
+  sessions: number
+  waterSessions: number
+  waterHours: number
+  waterRemainingMinutes: number
+  coaches: string[]
+  coachBreakdown: CoachBreakdown[]
+  riderBreakdown: RiderBreakdown[]
+  boat: string
+  boatMinutes: number
+  boatPercent: number
+  peakMonth: string
+  peakMinutes: number
+}
+
+interface WrappedPreviewControls {
+  options: LiffMemberWrappedPreview[]
+  selectedMemberId: string
+  onSelect: (memberId: string) => void
+}
+
+function toWrappedViewData(data: LiffMemberWrapped): WrappedViewData {
+  const coachBreakdown = data.coach_breakdown?.length
+    ? data.coach_breakdown.map(coach => ({
+        name: coach.name,
+        minutes: coach.minutes,
+        sessions: coach.sessions,
+        waterMinutes: coach.water_minutes,
+        landMinutes: coach.land_minutes,
+        percent: coach.percent,
+      }))
+    : data.coach_names.map((name, index) => ({
+        name,
+        minutes: index === 0 ? data.top_coach_minutes : 0,
+        sessions: 0,
+        waterMinutes: 0,
+        landMinutes: 0,
+        percent: 0,
+      }))
+
+  return {
+    year: data.year,
+    name: data.display_name.toLocaleUpperCase('en-US'),
+    title: data.title || '今年有浪',
+    titleCopy: data.title_copy || '今年，你也在水上留下了自己的浪。',
+    waterMinutes: data.water_minutes,
+    landMinutes: data.land_minutes,
+    sessions: data.total_sessions,
+    waterSessions: data.water_sessions,
+    waterHours: Math.floor(data.water_minutes / 60),
+    waterRemainingMinutes: data.water_minutes % 60,
+    coaches: data.coach_names.length > 0 ? data.coach_names : ['ES 教練團隊'],
+    coachBreakdown,
+    riderBreakdown: (data.rider_breakdown ?? []).map(rider => ({
+      name: rider.name,
+      waterMinutes: rider.water_minutes,
+      waterSessions: rider.water_sessions,
+      landMinutes: rider.land_minutes,
+      totalMinutes: rider.total_minutes,
+      totalSessions: rider.total_sessions,
+      activeMonths: rider.active_months,
+      coachNames: rider.coach_breakdown.map(coach => coach.name),
+      boat: rider.top_boat || 'ES WAKE',
+      boatMinutes: rider.top_boat_minutes,
+      boatPercent: rider.top_boat_percent,
+      peakMonth: rider.peak_month || '',
+      peakMinutes: rider.peak_month_minutes,
+      title: rider.title,
+      titleCopy: rider.title_copy,
+    })),
+    boat: data.top_boat || 'ES WAKE',
+    boatMinutes: data.top_boat_minutes,
+    boatPercent: data.top_boat_percent,
+    peakMonth: data.peak_month || '',
+    peakMinutes: data.peak_month_minutes,
+  }
 }
 
 function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
@@ -106,7 +204,10 @@ async function loadImage(src: string): Promise<HTMLImageElement> {
   return image
 }
 
-async function createWrappedCard(options: WrappedCardOptions = {}): Promise<Blob> {
+async function createWrappedCard(
+  wrapped: WrappedViewData,
+  options: WrappedCardOptions = {},
+): Promise<Blob> {
   const canvas = document.createElement('canvas')
   canvas.width = 1080
   canvas.height = 1920
@@ -118,8 +219,9 @@ async function createWrappedCard(options: WrappedCardOptions = {}): Promise<Blob
   context.fillStyle = BACKGROUND
   context.fillRect(0, 0, canvas.width, canvas.height)
 
-  const hasPhoto = Boolean(options.photoUrl)
-  if (options.photoUrl) {
+  const isHousehold = wrapped.riderBreakdown.length > 0
+  const hasPhoto = Boolean(options.photoUrl) && !isHousehold
+  if (options.photoUrl && !isHousehold) {
     const photo = await loadImage(options.photoUrl)
     const scale = Math.max(canvas.width / photo.naturalWidth, canvas.height / photo.naturalHeight) * 1.1
     const width = photo.naturalWidth * scale
@@ -192,6 +294,40 @@ async function createWrappedCard(options: WrappedCardOptions = {}): Promise<Blob
     context.fillStyle = 'rgba(255,255,255,0.66)'
     context.font = '700 27px Arial, sans-serif'
     context.fillText('MINUTES ON THE WATER', 72, 1754)
+  } else if (isHousehold) {
+    const householdName = wrapped.riderBreakdown
+      .map(rider => rider.name.toLocaleUpperCase('en-US'))
+      .join(' & ')
+    context.fillStyle = ACCENT
+    context.font = '900 82px Arial, "Noto Sans TC", sans-serif'
+    context.fillText(householdName, 70, 300)
+    context.fillStyle = CYAN
+    context.font = '900 116px Arial, sans-serif'
+    context.fillText('TWO RIDERS.', 64, 470)
+
+    wrapped.riderBreakdown.forEach((rider, index) => {
+      const top = 610 + index * 480
+      context.fillStyle = CYAN
+      context.font = '900 52px Arial, "Noto Sans TC", sans-serif'
+      context.fillText(rider.name, 72, top)
+      context.fillStyle = ACCENT
+      context.font = '900 150px Arial, sans-serif'
+      context.fillText(rider.waterMinutes.toLocaleString('en-US'), 64, top + 170)
+      context.fillStyle = 'rgba(255,255,255,.54)'
+      context.font = '700 24px Arial, sans-serif'
+      context.fillText(
+        `WATER MINUTES · ${rider.waterSessions} RECORDS · ${rider.boat}`,
+        72,
+        top + 220,
+      )
+      context.fillStyle = ACCENT
+      context.font = '800 45px Arial, "Noto Sans TC", sans-serif'
+      context.fillText(rider.title, 72, top + 300)
+    })
+
+    context.fillStyle = 'rgba(255,255,255,0.54)'
+    context.font = '700 27px Arial, sans-serif'
+    context.fillText('TWO RIDERS. ONE YEAR.  ES WAKE SCHOOL', 72, 1740)
   } else {
     context.fillStyle = ACCENT
     context.font = '900 108px Arial, "Noto Sans TC", sans-serif'
@@ -214,7 +350,7 @@ async function createWrappedCard(options: WrappedCardOptions = {}): Promise<Blob
     context.fillText('MINUTES ON THE WATER', 72, 960)
 
     const stats = [
-      { label: 'WATER SESSIONS', value: String(wrapped.waterSessions) },
+      { label: 'WATER RECORDS', value: String(wrapped.waterSessions) },
       { label: 'COACHES', value: String(wrapped.coaches.length) },
       { label: 'YOUR BOAT', value: wrapped.boat },
     ]
@@ -302,7 +438,13 @@ function ScrollHint({
   )
 }
 
-function WrappedStory() {
+function WrappedStory({
+  wrapped,
+  previewControls,
+}: {
+  wrapped: WrappedViewData
+  previewControls?: WrappedPreviewControls
+}) {
   const [generating, setGenerating] = useState(false)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [previewBlob, setPreviewBlob] = useState<Blob | null>(null)
@@ -319,6 +461,12 @@ function WrappedStory() {
   } | null>(null)
   const animatedMinutes = useCountUp(wrapped.waterMinutes, activePanel === 1)
   const titleLines = splitWrappedTitle(wrapped.title)
+  const isHousehold = wrapped.riderBreakdown.length > 0
+  const storyName = isHousehold
+    ? wrapped.riderBreakdown
+        .map(rider => rider.name.toLocaleUpperCase('en-US'))
+        .join(' & ')
+    : wrapped.name
 
   useEffect(() => () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl)
@@ -358,10 +506,13 @@ function WrappedStory() {
     if (shareStyle === 'photo' && !photoUrl) {
       throw new Error('請先從手機選擇一張照片。')
     }
-    const blob = await createWrappedCard({
-      photoUrl: shareStyle === 'photo' ? photoUrl : null,
-      photoOffsetY,
-    })
+    const blob = await createWrappedCard(
+      wrapped,
+      {
+        photoUrl: shareStyle === 'photo' ? photoUrl : null,
+        photoOffsetY,
+      },
+    )
     const url = URL.createObjectURL(blob)
     setPreviewBlob(blob)
     setPreviewUrl((current) => {
@@ -414,11 +565,14 @@ function WrappedStory() {
   }
 
   async function openNativeShare(blob: Blob): Promise<boolean> {
-    const file = new File([blob], `es-wake-${wrapped.year}-ming.png`, { type: 'image/png' })
+    const safeName = storyName.toLocaleLowerCase('en-US').replace(/[^\p{L}\p{N}]+/gu, '-')
+    const file = new File([blob], `es-wake-${wrapped.year}-${safeName}.png`, { type: 'image/png' })
     const shareData = {
       files: [file],
-      title: `Ming's ${wrapped.year} ES Wake`,
-      text: `我的 ${wrapped.year} ES Wake 年度稱號：${wrapped.title}`,
+      title: `${storyName}'s ${wrapped.year} ES Wake`,
+      text: isHousehold
+        ? `${wrapped.riderBreakdown.map(rider => `${rider.name}：${rider.title}`).join('、')}`
+        : `我的 ${wrapped.year} ES Wake 年度稱號：${wrapped.title}`,
     }
     if (typeof navigator.share !== 'function' || !navigator.canShare?.(shareData)) return false
     await navigator.share(shareData)
@@ -470,7 +624,7 @@ function WrappedStory() {
   }
 
   return (
-    <main className="wrapped-root">
+    <main className={`wrapped-root ${previewControls ? 'has-preview-controls' : ''}`}>
       <style>{`
         .wrapped-root {
           --wrapped-bg: ${BACKGROUND};
@@ -512,6 +666,44 @@ function WrappedStory() {
           transition: transform .35s ease;
         }
         .wrapped-progress button[data-complete="true"]::after { transform: scaleX(1); }
+        .wrapped-preview-switcher {
+          position: fixed;
+          z-index: 60;
+          top: calc(24px + var(--safe-area-inset-top, 0px));
+          left: 18px;
+          right: 18px;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 8px 10px 8px 13px;
+          border: 1px solid rgba(55,217,240,.22);
+          border-radius: 999px;
+          background: rgba(5,5,5,.9);
+          backdrop-filter: blur(16px);
+        }
+        .wrapped-preview-switcher span {
+          flex: 0 0 auto;
+          color: var(--wrapped-cyan);
+          font: 900 9px/1 Arial, sans-serif;
+          letter-spacing: .13em;
+        }
+        .wrapped-preview-switcher select {
+          min-width: 0;
+          flex: 1;
+          border: 0;
+          outline: 0;
+          background: transparent;
+          color: #fff;
+          font-size: 12px;
+          font-weight: 800;
+        }
+        .wrapped-preview-switcher option {
+          background: #111;
+          color: #fff;
+        }
+        .wrapped-root.has-preview-controls .wrapped-panel {
+          padding-top: calc(82px + var(--safe-area-inset-top, 0px));
+        }
         .wrapped-panel {
           min-height: 100svh;
           padding: calc(30px + var(--safe-area-inset-top, 0px)) 24px
@@ -603,6 +795,216 @@ function WrappedStory() {
           font-size: .42em;
           letter-spacing: -.02em;
           line-height: 1.1;
+        }
+        .wrapped-coach-panel {
+          background:
+            radial-gradient(circle at 0 48%, rgba(55,217,240,.08), transparent 48%),
+            var(--wrapped-bg);
+        }
+        .wrapped-coach-content {
+          position: relative;
+          z-index: 1;
+          width: min(100%, 430px);
+          margin: 14px auto 8px;
+        }
+        .wrapped-coach-heading {
+          display: flex;
+          align-items: baseline;
+          gap: 10px;
+          margin: 0 0 16px;
+          font: 900 clamp(30px, 10vw, 46px)/.9 Arial Black, Arial, var(--font-ui);
+          letter-spacing: -.055em;
+        }
+        .wrapped-coach-heading strong {
+          color: var(--wrapped-cyan);
+          font-size: 1.35em;
+        }
+        .wrapped-household-heading {
+          margin: 0 0 22px;
+          font: 900 clamp(32px, 11vw, 50px)/.9 Arial Black, Arial, var(--font-ui);
+          letter-spacing: -.06em;
+        }
+        .wrapped-household-heading span { color: var(--wrapped-cyan); }
+        .wrapped-household-grid {
+          position: relative;
+          z-index: 1;
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 10px;
+          width: min(100%, 430px);
+        }
+        .wrapped-household-card {
+          min-width: 0;
+          padding: 16px 14px;
+          border: 1px solid rgba(55,217,240,.22);
+          border-radius: 18px;
+          background: rgba(255,255,255,.04);
+        }
+        .wrapped-household-card h3 {
+          margin: 0;
+          overflow: hidden;
+          color: var(--wrapped-cyan);
+          font: 900 18px/1 Arial, var(--font-ui);
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .wrapped-household-card strong {
+          display: block;
+          margin-top: 20px;
+          font: 900 clamp(30px, 10vw, 46px)/.85 Arial Black, Arial, sans-serif;
+          letter-spacing: -.06em;
+        }
+        .wrapped-household-card > span {
+          display: block;
+          margin-top: 8px;
+          color: rgba(255,255,255,.45);
+          font: 750 10px/1.35 Arial, var(--font-ui);
+          letter-spacing: .06em;
+        }
+        .wrapped-household-card dl {
+          display: grid;
+          gap: 7px;
+          margin: 18px 0 0;
+        }
+        .wrapped-household-card dl div {
+          display: flex;
+          justify-content: space-between;
+          gap: 8px;
+          padding-top: 7px;
+          border-top: 1px solid rgba(255,255,255,.08);
+        }
+        .wrapped-household-card dt {
+          color: rgba(255,255,255,.4);
+          font-size: 9px;
+          font-weight: 750;
+        }
+        .wrapped-household-card dd {
+          margin: 0;
+          font-size: 10px;
+          font-weight: 850;
+          text-align: right;
+        }
+        .wrapped-household-total {
+          margin: 16px 2px 0;
+          color: rgba(255,255,255,.38);
+          font-size: 10px;
+          letter-spacing: .04em;
+        }
+        .wrapped-household-title-list {
+          position: relative;
+          z-index: 1;
+          display: grid;
+          gap: 10px;
+          width: min(100%, 430px);
+        }
+        .wrapped-household-title-card {
+          padding: 16px 17px;
+          border: 1px solid rgba(55,217,240,.2);
+          border-radius: 18px;
+          background: rgba(255,255,255,.035);
+        }
+        .wrapped-household-title-card b {
+          color: rgba(255,255,255,.55);
+          font-size: 11px;
+        }
+        .wrapped-household-title-card strong {
+          display: block;
+          margin-top: 8px;
+          color: var(--wrapped-cyan);
+          font: 900 clamp(23px, 7vw, 34px)/1 Arial Black, Arial, var(--font-ui);
+          letter-spacing: -.045em;
+        }
+        .wrapped-household-title-card p {
+          margin: 9px 0 0;
+          color: rgba(255,255,255,.58);
+          font-size: 11px;
+          line-height: 1.45;
+        }
+        .wrapped-coach-list {
+          display: grid;
+          gap: 7px;
+        }
+        .wrapped-coach-row {
+          display: grid;
+          grid-template-columns: 22px minmax(0, 1fr) auto;
+          align-items: center;
+          gap: 9px;
+          min-height: 43px;
+          padding: 7px 10px;
+          border: 1px solid rgba(255,255,255,.1);
+          border-radius: 12px;
+          background: rgba(255,255,255,.035);
+        }
+        .wrapped-coach-rank {
+          color: rgba(255,255,255,.32);
+          font: 800 10px/1 Arial, sans-serif;
+        }
+        .wrapped-coach-name-line {
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          min-width: 0;
+        }
+        .wrapped-coach-name {
+          overflow: hidden;
+          color: #fff;
+          font-size: 14px;
+          font-weight: 850;
+          line-height: 1.1;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .wrapped-rider-badge {
+          flex: 0 0 auto;
+          padding: 3px 6px;
+          border-radius: 999px;
+          background: rgba(55,217,240,.13);
+          color: var(--wrapped-cyan);
+          font-size: 9px;
+          font-weight: 800;
+        }
+        .wrapped-coach-track {
+          height: 3px;
+          margin-top: 7px;
+          border-radius: 999px;
+          background: rgba(255,255,255,.09);
+          overflow: hidden;
+        }
+        .wrapped-coach-track span {
+          display: block;
+          height: 100%;
+          min-width: 4px;
+          border-radius: inherit;
+          background: var(--wrapped-cyan);
+        }
+        .wrapped-coach-stats {
+          text-align: right;
+          white-space: nowrap;
+        }
+        .wrapped-coach-stats strong {
+          display: block;
+          font: 900 14px/1 Arial, sans-serif;
+        }
+        .wrapped-coach-stats span {
+          display: block;
+          margin-top: 4px;
+          color: rgba(255,255,255,.42);
+          font-size: 9px;
+          font-weight: 700;
+        }
+        .wrapped-coach-list.is-dense {
+          gap: 5px;
+        }
+        .wrapped-coach-list.is-dense .wrapped-coach-row {
+          min-height: 36px;
+          padding-block: 5px;
+        }
+        .wrapped-coach-note {
+          margin: 10px 2px 0;
+          color: rgba(255,255,255,.36);
+          font-size: 9px;
+          line-height: 1.35;
+          letter-spacing: .04em;
         }
         .wrapped-accent { color: var(--wrapped-accent); }
         .wrapped-cyan { color: var(--wrapped-cyan); }
@@ -1037,6 +1439,23 @@ function WrappedStory() {
         ))}
       </nav>
 
+      {previewControls && (
+        <label className="wrapped-preview-switcher">
+          <span>MING · PREVIEW</span>
+          <select
+            aria-label="切換會員年度回顧預覽"
+            value={previewControls.selectedMemberId}
+            onChange={event => previewControls.onSelect(event.target.value)}
+          >
+            {previewControls.options.map(option => (
+              <option key={option.member_id} value={option.member_id}>
+                {option.display_name}{option.is_published ? ' · LIVE' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
       <section
         ref={panelRef(0)}
         data-panel-index="0"
@@ -1045,9 +1464,9 @@ function WrappedStory() {
       >
         <BrandMark />
         <div data-reveal>
-          <div className="wrapped-kicker">ES Wake · 2026</div>
+          <div className="wrapped-kicker">ES Wake · {wrapped.year}</div>
           <h1 className="wrapped-display">
-            MING’S<br />
+            {storyName}’S<br />
             YEAR ON<br />
             <span className="wrapped-cyan">THE WATER.</span>
           </h1>
@@ -1064,18 +1483,40 @@ function WrappedStory() {
         <BrandMark />
         <div data-reveal>
           <div className="wrapped-kicker">Time on the water</div>
-          <h2 className="wrapped-display wrapped-accent">
-            {animatedMinutes.toLocaleString('en-US')}
-          </h2>
-          <p className="wrapped-subtitle">
-            MINUTES<br />
-            <strong style={{ color: '#fff' }}>
-              {wrapped.waterHours} HOURS · {wrapped.waterRemainingMinutes} MINUTES
-            </strong>
-            <span className="wrapped-footnote">
-              LAND TRAINING / {wrapped.landMinutes.toLocaleString('en-US')} MIN
-            </span>
-          </p>
+          {isHousehold ? (
+            <>
+              <h2 className="wrapped-household-heading">
+                <span>2</span> RIDERS
+              </h2>
+              <div className="wrapped-household-grid">
+                {wrapped.riderBreakdown.map(rider => (
+                  <article className="wrapped-household-card" key={rider.name}>
+                    <h3>{rider.name}</h3>
+                    <strong>{rider.waterMinutes.toLocaleString('en-US')}</strong>
+                    <span>MIN · {rider.waterSessions} 筆</span>
+                  </article>
+                ))}
+              </div>
+              <p className="wrapped-household-total">
+                TOTAL / {wrapped.waterMinutes.toLocaleString('en-US')} MIN
+              </p>
+            </>
+          ) : (
+            <>
+              <h2 className="wrapped-display wrapped-accent">
+                {animatedMinutes.toLocaleString('en-US')}
+              </h2>
+              <p className="wrapped-subtitle">
+                MINUTES<br />
+                <strong style={{ color: '#fff' }}>
+                  {wrapped.waterHours} HOURS · {wrapped.waterRemainingMinutes} MINUTES
+                </strong>
+                <span className="wrapped-footnote">
+                  LAND TRAINING / {wrapped.landMinutes.toLocaleString('en-US')} MIN
+                </span>
+              </p>
+            </>
+          )}
         </div>
         <div data-reveal="late"><ScrollHint onNext={() => goToPanel(2)} /></div>
       </section>
@@ -1084,18 +1525,52 @@ function WrappedStory() {
         ref={panelRef(2)}
         data-panel-index="2"
         data-active={activePanel === 2}
-        className="wrapped-panel"
+        className="wrapped-panel wrapped-coach-panel"
       >
         <BrandMark />
-        <div data-reveal>
+        <div className="wrapped-coach-content" data-reveal>
           <div className="wrapped-kicker">You didn’t ride alone.</div>
-          <h2 className="wrapped-display wrapped-cyan">
-            {wrapped.coaches[0]}
-            <span className="wrapped-crew-secondary">
-              {wrapped.coaches.slice(1).join(' · ')}
-            </span>
+          <h2 className="wrapped-coach-heading">
+            <strong>{wrapped.coachBreakdown.length}</strong>
+            COACHES
           </h2>
-          <p className="wrapped-subtitle">YOUR 2026 COACHES</p>
+          <div
+            className={`wrapped-coach-list ${
+              wrapped.coachBreakdown.length > 6 ? 'is-dense' : ''
+            }`}
+            aria-label="各教練年度數據"
+          >
+            {wrapped.coachBreakdown.map((coach, index) => {
+              const riderName = wrapped.riderBreakdown.find(rider =>
+                rider.coachNames.includes(coach.name)
+              )?.name
+              return (
+                <div className="wrapped-coach-row" key={coach.name}>
+                  <span className="wrapped-coach-rank">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <div>
+                    <div className="wrapped-coach-name-line">
+                      <span className="wrapped-coach-name">{coach.name}</span>
+                      {riderName && (
+                        <span className="wrapped-rider-badge">{riderName}</span>
+                      )}
+                    </div>
+                    <div className="wrapped-coach-track" aria-hidden="true">
+                      <span style={{ width: `${coach.percent}%` }} />
+                    </div>
+                  </div>
+                  <div className="wrapped-coach-stats">
+                    <strong>{coach.minutes.toLocaleString('en-US')}</strong>
+                    <span>MIN · {coach.sessions} 筆</span>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+          <p className="wrapped-coach-note">
+            MINUTES BY COACH
+          </p>
         </div>
         <div data-reveal="late"><ScrollHint onNext={() => goToPanel(3)} /></div>
       </section>
@@ -1109,15 +1584,36 @@ function WrappedStory() {
         <BrandMark />
         <div data-reveal>
           <div className="wrapped-kicker">Your ride</div>
-          <h2 className="wrapped-display">{wrapped.boat}</h2>
-          <p className="wrapped-subtitle">
-            <strong style={{ color: '#fff' }}>
-              {wrapped.boatMinutes.toLocaleString('en-US')} MINUTES
-            </strong>
-            <span className="wrapped-footnote">
-              {wrapped.boatPercent}% OF YOUR WATER TIME
-            </span>
-          </p>
+          {isHousehold ? (
+            <>
+              <h2 className="wrapped-household-heading">
+                THEIR <span>RIDES</span>
+              </h2>
+              <div className="wrapped-household-grid">
+                {wrapped.riderBreakdown.map(rider => (
+                  <article className="wrapped-household-card" key={rider.name}>
+                    <h3>{rider.name}</h3>
+                    <strong>{rider.boat}</strong>
+                    <span>
+                      {rider.boatMinutes.toLocaleString('en-US')} MIN · {rider.boatPercent}%
+                    </span>
+                  </article>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              <h2 className="wrapped-display">{wrapped.boat}</h2>
+              <p className="wrapped-subtitle">
+                <strong style={{ color: '#fff' }}>
+                  {wrapped.boatMinutes.toLocaleString('en-US')} MINUTES
+                </strong>
+                <span className="wrapped-footnote">
+                  {wrapped.boatPercent}% OF YOUR WATER TIME
+                </span>
+              </p>
+            </>
+          )}
         </div>
         <div data-reveal="late"><ScrollHint onNext={() => goToPanel(4)} /></div>
       </section>
@@ -1131,15 +1627,33 @@ function WrappedStory() {
         <BrandMark />
         <div data-reveal>
           <div className="wrapped-kicker">Your 2026 title</div>
-          <h2 className="wrapped-display small wrapped-cyan wrapped-title-word" style={{ whiteSpace: 'pre-line' }}>
-            {wrapped.title.replace(' ', '\n')}
-          </h2>
-          <p className="wrapped-subtitle">
-            <strong>{wrapped.titleCopy}</strong>
-            <span className="wrapped-footnote">
-              {wrapped.sessions} TRAINING SESSIONS
-            </span>
-          </p>
+          {isHousehold ? (
+            <>
+              <h2 className="wrapped-household-heading">
+                TWO <span>TITLES</span>
+              </h2>
+              <div className="wrapped-household-title-list">
+                {wrapped.riderBreakdown.map(rider => (
+                  <article className="wrapped-household-title-card" key={rider.name}>
+                    <b>{rider.name} · {rider.totalSessions} RIDES</b>
+                    <strong>{rider.title}</strong>
+                  </article>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              <h2 className="wrapped-display small wrapped-cyan wrapped-title-word" style={{ whiteSpace: 'pre-line' }}>
+                {titleLines.join('\n')}
+              </h2>
+              <p className="wrapped-subtitle">
+                <strong>{wrapped.titleCopy}</strong>
+                <span className="wrapped-footnote">
+                  {wrapped.sessions} TRAINING RECORDS
+                </span>
+              </p>
+            </>
+          )}
         </div>
         <div data-reveal="late"><ScrollHint onNext={() => goToPanel(5)} /></div>
       </section>
@@ -1152,13 +1666,15 @@ function WrappedStory() {
       >
         <BrandMark />
         <div
-          className={`wrapped-final-card ${shareStyle === 'photo' && photoUrl ? 'has-photo' : ''}`}
+          className={`wrapped-final-card ${
+            !isHousehold && shareStyle === 'photo' && photoUrl ? 'has-photo' : ''
+          }`}
           onPointerDown={handlePhotoPointerDown}
           onPointerMove={handlePhotoPointerMove}
           onPointerUp={handlePhotoPointerEnd}
           onPointerCancel={handlePhotoPointerEnd}
         >
-          {shareStyle === 'photo' && photoUrl && (
+          {!isHousehold && shareStyle === 'photo' && photoUrl && (
             <img
               className="wrapped-final-photo"
               src={photoUrl}
@@ -1173,7 +1689,25 @@ function WrappedStory() {
             <span>ES WAKE · {wrapped.year}</span>
             <img src={ES_BRAND.logoWhite} alt="ES Wake" />
           </div>
-          {shareStyle === 'photo' && photoUrl ? (
+          {isHousehold ? (
+            <>
+              <div className="wrapped-final-name">{storyName}</div>
+              <div className="wrapped-final-award">
+                <span>RIDE</span>
+                <span>TOGETHER</span>
+              </div>
+              <div className="wrapped-household-title-list" style={{ marginTop: 24 }}>
+                {wrapped.riderBreakdown.map(rider => (
+                  <div className="wrapped-household-title-card" key={rider.name}>
+                    <b>{rider.name}</b>
+                    <strong>{rider.waterMinutes.toLocaleString('en-US')} MIN</strong>
+                    <p>{rider.title}</p>
+                  </div>
+                ))}
+              </div>
+              <div className="wrapped-final-signoff">TWO RIDERS. ONE YEAR.</div>
+            </>
+          ) : shareStyle === 'photo' && photoUrl ? (
             <div className="wrapped-final-photo-content">
               <div className="wrapped-final-photo-kicker">{wrapped.name} · {wrapped.year}</div>
               <div className="wrapped-final-award" data-lines={titleLines.length}>
@@ -1195,7 +1729,7 @@ function WrappedStory() {
               </div>
               <div className="wrapped-final-label">MINUTES ON THE WATER</div>
               <div className="wrapped-final-stats">
-                <div><strong>{wrapped.waterSessions}</strong><span>WATER SESSIONS</span></div>
+                <div><strong>{wrapped.waterSessions}</strong><span>WATER RECORDS</span></div>
                 <div><strong>{wrapped.coaches.length}</strong><span>COACHES</span></div>
                 <div><strong>{wrapped.boat}</strong><span>YOUR BOAT</span></div>
               </div>
@@ -1206,10 +1740,10 @@ function WrappedStory() {
         </div>
         <div data-reveal="late">
           <div className="wrapped-share-editor">
-            {photoUrl && (
+            {!isHousehold && photoUrl && (
               <p className="wrapped-photo-position-hint">上下拖曳照片調整位置</p>
             )}
-            <div className="wrapped-photo-controls">
+            {!isHousehold && <div className="wrapped-photo-controls">
               <label className="wrapped-photo-picker">
                 {photoUrl ? '更換照片' : '加入照片'}
                 <input type="file" accept="image/*" onChange={handlePhotoChange} />
@@ -1228,7 +1762,7 @@ function WrappedStory() {
                   使用純文字版
                 </button>
               )}
-            </div>
+            </div>}
           </div>
           <div className="wrapped-actions">
             <button className="wrapped-action primary" type="button" disabled={generating} onClick={() => void handleShare()}>
@@ -1245,7 +1779,7 @@ function WrappedStory() {
 
       {previewUrl && (
         <div className="wrapped-preview" role="dialog" aria-modal="true" aria-label="年度打卡卡片預覽">
-          <img src={previewUrl} alt="Ming 的 2026 ES Wake 年度打卡卡片" />
+          <img src={previewUrl} alt={`${storyName} 的 ${wrapped.year} ES Wake 年度打卡卡片`} />
           <p>可長按圖片儲存，或開啟手機的分享／儲存選單。</p>
           <div className="wrapped-preview-actions">
             <button type="button" onClick={() => void handleSaveFromPreview()}>儲存／分享</button>
@@ -1279,9 +1813,24 @@ function UnavailableView() {
   )
 }
 
-export function MingWrappedDemoBanner({ memberId }: { memberId: string }) {
+export function WrappedDemoBanner({ memberId }: { memberId: string }) {
   const location = useLocation()
-  if (memberId !== MING_MEMBER_ID) return null
+  const [wrapped, setWrapped] = useState<LiffMemberWrapped | null>(null)
+
+  useEffect(() => {
+    let active = true
+    void fetchLiffMemberWrapped().then((result) => {
+      if (active) setWrapped(result)
+    }).catch(() => {
+      if (active) setWrapped(null)
+    })
+    return () => {
+      active = false
+    }
+  }, [memberId])
+
+  if (!wrapped) return null
+  const displayName = wrapped.display_name.toLocaleUpperCase('en-US')
 
   return (
     <Link
@@ -1290,7 +1839,7 @@ export function MingWrappedDemoBanner({ memberId }: { memberId: string }) {
         search: location.search,
         hash: location.hash,
       }}
-      aria-label="開啟 Ming 的 2026 年度回顧"
+      aria-label={`開啟 ${wrapped.display_name} 的 ${wrapped.year} 年度回顧`}
       style={{
         display: 'block',
         position: 'relative',
@@ -1325,11 +1874,11 @@ export function MingWrappedDemoBanner({ memberId }: { memberId: string }) {
           style={{ width: 28, height: 28, objectFit: 'contain' }}
         />
         <div style={{ color: CYAN, font: '800 10px/1 Arial, sans-serif', letterSpacing: '.14em' }}>
-          ES WRAPPED · 2026
+          ES WRAPPED · {wrapped.year}
         </div>
       </div>
       <div style={{ position: 'relative', marginTop: 20, fontSize: 29, fontWeight: 900, lineHeight: 1.02, letterSpacing: '-.05em' }}>
-        MING’S YEAR<br />ON THE WATER.
+        {displayName}’S YEAR<br />ON THE WATER.
       </div>
       <div
         style={{
@@ -1370,11 +1919,94 @@ export function WrappedDemo() {
     lightMember: true,
     liffId,
   })
+  const [wrapped, setWrapped] = useState<LiffMemberWrapped | null>(null)
+  const [wrappedLoading, setWrappedLoading] = useState(false)
+  const [wrappedChecked, setWrappedChecked] = useState(false)
+  const [wrappedError, setWrappedError] = useState<string | null>(null)
+  const [previewOptions, setPreviewOptions] = useState<LiffMemberWrappedPreview[]>([])
+  const [selectedPreviewMemberId, setSelectedPreviewMemberId] = useState(MING_MEMBER_ID)
+  const memberId = member?.id
 
-  if (error) return <ErrorView error={error} onRetry={() => void retryInit()} />
-  if (loading) return <LiffBootScreen label="準備年度回顧…" />
+  useEffect(() => {
+    if (!memberId) {
+      setWrapped(null)
+      setWrappedChecked(false)
+      return
+    }
+    let active = true
+    setWrappedLoading(true)
+    setWrappedChecked(false)
+    setWrappedError(null)
+    void fetchLiffMemberWrapped().then((result) => {
+      if (active) setWrapped(result)
+    }).catch((loadError: unknown) => {
+      if (!active) return
+      setWrappedError(loadError instanceof Error ? loadError.message : '年度回顧載入失敗')
+    }).finally(() => {
+      if (active) {
+        setWrappedLoading(false)
+        setWrappedChecked(true)
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [memberId])
+
+  useEffect(() => {
+    if (memberId !== MING_MEMBER_ID) {
+      setPreviewOptions([])
+      return
+    }
+    let active = true
+    void fetchLiffMemberWrappedPreviews().then((previews) => {
+      if (!active) return
+      setPreviewOptions(previews)
+      setSelectedPreviewMemberId(current =>
+        previews.some(preview => preview.member_id === current)
+          ? current
+          : previews[0]?.member_id ?? MING_MEMBER_ID
+      )
+    }).catch((previewError: unknown) => {
+      console.error('年度回顧預覽載入失敗', previewError)
+      if (active) setPreviewOptions([])
+    })
+    return () => {
+      active = false
+    }
+  }, [memberId])
+
+  if (error || wrappedError) {
+    return (
+      <ErrorView
+        error={error || wrappedError || '年度回顧載入失敗'}
+        onRetry={() => {
+          if (error) void retryInit()
+          else window.location.reload()
+        }}
+      />
+    )
+  }
+  if (loading || wrappedLoading || (member && !wrappedChecked)) {
+    return <LiffBootScreen label="準備年度回顧…" />
+  }
   if (shouldShowBindingForm) return <BindingForm {...bindingFormProps} />
-  if (!member || member.id !== MING_MEMBER_ID) return <UnavailableView />
+  if (!member || !wrapped) return <UnavailableView />
 
-  return <WrappedStory />
+  const selectedPreview = previewOptions.find(
+    preview => preview.member_id === selectedPreviewMemberId,
+  )
+  const displayedWrapped = selectedPreview ?? wrapped
+
+  return (
+    <WrappedStory
+      key={selectedPreview?.member_id ?? member.id}
+      wrapped={toWrappedViewData(displayedWrapped)}
+      previewControls={previewOptions.length > 0 ? {
+        options: previewOptions,
+        selectedMemberId: selectedPreview?.member_id ?? member.id,
+        onSelect: setSelectedPreviewMemberId,
+      } : undefined}
+    />
+  )
 }

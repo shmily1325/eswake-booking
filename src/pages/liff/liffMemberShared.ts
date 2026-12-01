@@ -303,6 +303,95 @@ export async function fetchLiffMemberTransactions(
   return Array.isArray(result.transactions) ? result.transactions : []
 }
 
+export interface LiffMemberWrapped {
+  year: number
+  cutoff_date: string
+  display_name: string
+  water_minutes: number
+  water_sessions: number
+  land_minutes: number
+  land_sessions: number
+  total_minutes: number
+  total_sessions: number
+  active_months: number
+  coach_count: number
+  coach_names: string[]
+  top_coach: string | null
+  top_coach_minutes: number
+  coach_breakdown?: Array<{
+    name: string
+    minutes: number
+    sessions: number
+    water_minutes: number
+    land_minutes: number
+    percent: number
+  }>
+  rider_breakdown?: Array<{
+    name: string
+    water_minutes: number
+    water_sessions: number
+    land_minutes: number
+    land_sessions: number
+    total_minutes: number
+    total_sessions: number
+    active_months: number
+    coach_count: number
+    coach_names: string[]
+    top_coach: string | null
+    top_coach_minutes: number
+    coach_breakdown: Array<{
+      name: string
+      minutes: number
+      sessions: number
+    }>
+    boat_count: number
+    boat_names: string[]
+    top_boat: string | null
+    top_boat_minutes: number
+    top_boat_percent: number
+    peak_month: string | null
+    peak_month_minutes: number
+    title: string
+    title_copy: string
+  }>
+  boat_count: number
+  boat_names: string[]
+  top_boat: string | null
+  top_boat_minutes: number
+  top_boat_percent: number
+  peak_month: string | null
+  peak_month_minutes: number
+  title: string | null
+  title_copy: string | null
+}
+
+export async function fetchLiffMemberWrapped(year = 2026): Promise<LiffMemberWrapped | null> {
+  const result = await callLiffMemberApi<{
+    success?: boolean
+    error?: string
+    wrapped?: LiffMemberWrapped | null
+  }>('wrapped', { year })
+  if (!result?.success) throw new Error(result?.error || '年度回顧載入失敗')
+  return result.wrapped ?? null
+}
+
+export interface LiffMemberWrappedPreview extends LiffMemberWrapped {
+  member_id: string
+  is_published: boolean
+}
+
+export async function fetchLiffMemberWrappedPreviews(
+  year = 2026,
+): Promise<LiffMemberWrappedPreview[]> {
+  const result = await callLiffMemberApi<{
+    success?: boolean
+    error?: string
+    previews?: LiffMemberWrappedPreview[]
+  }>('wrappedPreviews', { year })
+  if (!result?.success) throw new Error(result?.error || '年度回顧預覽載入失敗')
+  return Array.isArray(result.previews) ? result.previews : []
+}
+
 export interface LiffCoachDesignatedBalance {
   coach_id: string
   coach_name: string
