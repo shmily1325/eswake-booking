@@ -499,6 +499,21 @@ function WrappedStory({
   const animatedRiderMinutes = [animatedFirstRiderMinutes, animatedSecondRiderMinutes]
   const titleLines = splitWrappedTitle(wrapped.title)
   const isHousehold = wrapped.riderBreakdown.length > 0
+  const isTimmyWoodyHousehold = ['Timmy', 'Woody'].every(name =>
+    wrapped.riderBreakdown.some(rider => rider.name.toLocaleLowerCase('en-US') === name.toLocaleLowerCase('en-US')),
+  )
+  const sharedHouseholdCrew = Array.from(
+    wrapped.riderBreakdown
+      .flatMap(rider => rider.coachBreakdown)
+      .reduce((coaches, coach) => {
+        const current = coaches.get(coach.name) ?? { name: coach.name, minutes: 0, sessions: 0 }
+        current.minutes += coach.minutes
+        current.sessions += coach.sessions
+        coaches.set(coach.name, current)
+        return coaches
+      }, new Map<string, { name: string; minutes: number; sessions: number }>())
+      .values(),
+  ).sort((left, right) => right.minutes - left.minutes)
   const storyName = isHousehold
     ? wrapped.riderBreakdown
         .map(rider => rider.name.toLocaleUpperCase('en-US'))
@@ -1751,8 +1766,30 @@ function WrappedStory({
             )}
           </h2>
           {isHousehold ? (
-            <div className="wrapped-household-coach-groups" aria-label="各滑手教練數據">
-              {wrapped.riderBreakdown.map(rider => (
+            <div
+              className="wrapped-household-coach-groups"
+              aria-label={isTimmyWoodyHousehold ? '家庭共用教練數據' : '各滑手教練數據'}
+            >
+              {isTimmyWoodyHousehold ? (
+                <article className="wrapped-household-coach-group">
+                  <header>
+                    <b>TIMMY &amp; WOODY</b>
+                    <span>
+                      {sharedHouseholdCrew
+                        .reduce((total, coach) => total + coach.minutes, 0)
+                        .toLocaleString('en-US')} MIN
+                    </span>
+                  </header>
+                  <div className="wrapped-household-coach-grid">
+                    {sharedHouseholdCrew.map(coach => (
+                      <div className="wrapped-household-coach-chip" key={coach.name}>
+                        <b>{coach.name}</b>
+                        <span>{coach.minutes.toLocaleString('en-US')}</span>
+                      </div>
+                    ))}
+                  </div>
+                </article>
+              ) : wrapped.riderBreakdown.map(rider => (
                 <article className="wrapped-household-coach-group" key={rider.name}>
                   <header>
                     <b>{rider.name}</b>
