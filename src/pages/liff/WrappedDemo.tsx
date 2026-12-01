@@ -423,7 +423,7 @@ async function createWrappedCard(
     context.fillStyle = ACCENT
     context.font = '900 31px Arial, "Noto Sans TC", sans-serif'
     context.fillText(
-      `金 ${medals.gold}   銀 ${medals.silver}   銅 ${medals.bronze}`,
+      `🥇 ${medals.gold}   🥈 ${medals.silver}   🥉 ${medals.bronze}`,
       148,
       1862,
     )
@@ -442,9 +442,9 @@ function BrandMark() {
 }
 
 function formatPlacement(rank: number) {
-  if (rank === 1) return '金'
-  if (rank === 2) return '銀'
-  if (rank === 3) return '銅'
+  if (rank === 1) return '🥇'
+  if (rank === 2) return '🥈'
+  if (rank === 3) return '🥉'
   return `第 ${rank} 名`
 }
 
@@ -489,9 +489,9 @@ function MedalSummary({ awards }: { awards: LiffCompetitionAward[] }) {
   return (
     <div className="wrapped-medal-summary">
       <img src="/es-wake-trophy.svg" alt="" />
-      <span><b>金</b> {medals.gold}</span>
-      <span><b>銀</b> {medals.silver}</span>
-      <span><b>銅</b> {medals.bronze}</span>
+      <span>🥇 {medals.gold}</span>
+      <span>🥈 {medals.silver}</span>
+      <span>🥉 {medals.bronze}</span>
     </div>
   )
 }
@@ -506,7 +506,6 @@ function AwardRows({ awards }: { awards: LiffCompetitionAward[] }) {
         >
           <strong>{formatPlacement(award.placement_rank)}</strong>
           <div>
-            <b>{award.athlete_name}</b>
             <span>{formatSport(award.sport)} · {award.division}</span>
             <small>
               {formatAwardDate(award)} · {formatEventLabel(award)}
@@ -637,13 +636,23 @@ function WrappedStory({
       .entries(),
     ([athleteName, awards]) => ({ athleteName, awards }),
   )
+  const awardPages = awardGroups.flatMap(group => {
+    const pageCount = Math.ceil(group.awards.length / 4)
+    return Array.from({ length: pageCount }, (_, pageIndex) => ({
+      athleteName: group.athleteName,
+      awards: group.awards.slice(pageIndex * 4, pageIndex * 4 + 4),
+      totalAwards: group.awards,
+      pageIndex,
+      pageCount,
+    }))
+  })
   const coachPanelIndex = wrapped.hideCoachPanel ? null : 2
   const boatPanelIndex = wrapped.hideCoachPanel ? 2 : 3
   const titlePanelIndex = boatPanelIndex + 1
-  const awardPanelStartIndex = awardGroups.length > 0 ? titlePanelIndex + 1 : null
+  const awardPanelStartIndex = awardPages.length > 0 ? titlePanelIndex + 1 : null
   const finalPanelIndex = awardPanelStartIndex === null
     ? titlePanelIndex + 1
-    : awardPanelStartIndex + awardGroups.length
+    : awardPanelStartIndex + awardPages.length
   const panelCount = finalPanelIndex + 1
 
   useEffect(() => () => {
@@ -1387,7 +1396,8 @@ function WrappedStory({
           position: relative;
           z-index: 1;
           margin: 0 0 18px;
-          font: 900 clamp(42px, 14vw, 68px)/.82 Arial Black, Arial, var(--font-ui);
+          overflow-wrap: anywhere;
+          font: 900 clamp(38px, 12vw, 58px)/.86 Arial Black, Arial, var(--font-ui);
           letter-spacing: -.065em;
         }
         .wrapped-awards-heading span { color: var(--wrapped-cyan); }
@@ -1420,22 +1430,37 @@ function WrappedStory({
         .wrapped-award-single {
           position: relative;
           z-index: 1;
-          width: min(100%, 420px);
-          margin-top: 28px;
+          width: 100%;
+          margin-top: 22px;
+          padding: 26px 22px 24px;
+          border: 1px solid rgba(255,255,255,.16);
+          border-radius: 18px;
+          background:
+            linear-gradient(145deg, rgba(255,255,255,.08), transparent 58%),
+            rgba(255,255,255,.025);
+          overflow: hidden;
+        }
+        .wrapped-award-single-trophy {
+          display: block;
+          width: 54px;
+          height: 54px;
+          margin-bottom: 30px;
+          object-fit: contain;
         }
         .wrapped-award-single-rank {
           color: #cf9368;
-          font: 900 clamp(104px, 36vw, 174px)/.72 Arial Black, Arial, sans-serif;
-          letter-spacing: -.09em;
+          font: 900 clamp(48px, 15vw, 68px)/.82 Arial Black, Arial, var(--font-ui);
+          letter-spacing: -.07em;
         }
         .wrapped-award-single[data-rank="1"] .wrapped-award-single-rank { color: #f5d56c; }
         .wrapped-award-single[data-rank="2"] .wrapped-award-single-rank { color: #d5dbe4; }
         .wrapped-award-single[data-rank="4"] .wrapped-award-single-rank { color: #fff; }
         .wrapped-award-single h3 {
-          margin: 34px 0 0;
+          margin: 20px 0 0;
           color: #fff;
-          font: 900 clamp(42px, 14vw, 68px)/.85 Arial Black, Arial, var(--font-ui);
-          letter-spacing: -.06em;
+          overflow-wrap: anywhere;
+          font: 900 clamp(34px, 11vw, 50px)/.9 Arial Black, Arial, var(--font-ui);
+          letter-spacing: -.055em;
         }
         .wrapped-award-single .wrapped-award-division {
           margin: 15px 0 0;
@@ -1443,8 +1468,8 @@ function WrappedStory({
           font: 850 17px/1.2 Arial, var(--font-ui);
         }
         .wrapped-award-single .wrapped-award-event {
-          margin: 30px 0 0;
-          padding-top: 15px;
+          margin: 24px 0 0;
+          padding-top: 14px;
           border-top: 1px solid rgba(255,255,255,.18);
           color: rgba(255,255,255,.78);
           font-size: 13px;
@@ -1462,17 +1487,13 @@ function WrappedStory({
           z-index: 1;
           display: grid;
           gap: 0;
-          max-height: 58svh;
-          padding-right: 4px;
-          overflow-y: auto;
-          overscroll-behavior: contain;
-          scrollbar-width: thin;
+          padding-right: 0;
         }
         .wrapped-award-row {
           display: grid;
-          grid-template-columns: 72px minmax(0, 1fr);
-          gap: 14px;
-          padding: 15px 5px 15px 12px;
+          grid-template-columns: 62px minmax(0, 1fr);
+          gap: 12px;
+          padding: 14px 5px 14px 11px;
           border: 0;
           border-top: 1px solid rgba(255,255,255,.15);
           border-left: 3px solid rgba(255,255,255,.22);
@@ -1491,27 +1512,22 @@ function WrappedStory({
         .wrapped-award-row.rank-2 > strong { color: #d5dbe4; }
         .wrapped-award-row.rank-3 > strong { color: #cf9368; }
         .wrapped-award-row div { min-width: 0; }
-        .wrapped-award-row b,
         .wrapped-award-row span,
         .wrapped-award-row small { display: block; }
-        .wrapped-award-row b {
-          color: #fff;
-          font-size: 17px;
-          line-height: .95;
-        }
         .wrapped-award-row span {
-          margin-top: 7px;
-          overflow: hidden;
           color: var(--wrapped-cyan);
-          font: 800 10px/1.2 Arial, var(--font-ui);
-          text-overflow: ellipsis;
-          white-space: nowrap;
+          font: 850 11px/1.25 Arial, var(--font-ui);
         }
         .wrapped-award-row small {
           margin-top: 8px;
           color: rgba(255,255,255,.62);
           font-size: 9px;
           line-height: 1.35;
+        }
+        .wrapped-awards-page-count {
+          margin-left: 8px;
+          color: rgba(255,255,255,.42);
+          white-space: nowrap;
         }
         .wrapped-final { background: #080808; }
         .wrapped-final-card {
@@ -1550,6 +1566,40 @@ function WrappedStory({
           margin-top: 13px;
           padding-top: 13px;
           border-top: 1px solid rgba(255,255,255,.16);
+        }
+        .wrapped-final-card.is-household > .wrapped-medal-summary {
+          gap: 9px;
+          margin-top: 9px;
+          padding-top: 9px;
+          font-size: 11px;
+        }
+        .wrapped-final-card.is-household > .wrapped-medal-summary img {
+          width: 27px;
+          height: 27px;
+        }
+        .wrapped-final-card.is-household:not(.has-photo) .wrapped-final-name {
+          margin-top: 8%;
+          font-size: clamp(32px, 10vw, 46px);
+        }
+        .wrapped-final-card.is-household:not(.has-photo) .wrapped-final-award {
+          margin-top: 12px;
+          font-size: clamp(28px, 9vw, 38px);
+        }
+        .wrapped-final-card.is-household:not(.has-photo) .wrapped-household-title-list {
+          gap: 7px;
+          margin-top: 16px !important;
+        }
+        .wrapped-final-card.is-household:not(.has-photo) .wrapped-household-title-card {
+          padding: 11px 13px;
+          border-radius: 13px;
+        }
+        .wrapped-final-card.is-household:not(.has-photo) .wrapped-household-title-card strong {
+          margin-top: 5px;
+          font-size: 22px;
+        }
+        .wrapped-final-card.is-household:not(.has-photo) .wrapped-household-title-card p {
+          margin-top: 5px;
+          font-size: 9px;
         }
         .wrapped-final-photo {
           position: absolute;
@@ -2198,16 +2248,18 @@ function WrappedStory({
         </div>
       </section>
 
-      {awardPanelStartIndex !== null && awardGroups.map((group, groupIndex) => {
+      {awardPanelStartIndex !== null && awardPages.map((group, groupIndex) => {
         const panelIndex = awardPanelStartIndex + groupIndex
-        const singleAward = group.awards.length === 1 ? group.awards[0] : null
+        const singleAward = group.pageCount === 1 && group.awards.length === 1
+          ? group.awards[0]
+          : null
         return (
           <section
             ref={panelRef(panelIndex)}
             data-panel-index={panelIndex}
             data-active={activePanel === panelIndex}
             className="wrapped-panel wrapped-awards-panel"
-            key={group.athleteName}
+            key={`${group.athleteName}-${group.pageIndex}`}
           >
             <BrandMark />
             <div data-reveal>
@@ -2217,6 +2269,7 @@ function WrappedStory({
                   className="wrapped-award-single"
                   data-rank={singleAward.placement_rank}
                 >
+                  <img className="wrapped-award-single-trophy" src="/es-wake-trophy.svg" alt="" />
                   <div className="wrapped-award-single-rank">
                     {formatPlacement(singleAward.placement_rank)}
                   </div>
@@ -2232,9 +2285,14 @@ function WrappedStory({
                   <h2 className="wrapped-awards-heading">
                     {group.athleteName}<br /><span>HONORS.</span>
                   </h2>
-                  <MedalSummary awards={group.awards} />
+                  <MedalSummary awards={group.totalAwards} />
                   <p className="wrapped-awards-summary">
                     DATE · WS/WB · DIVISION · MEDAL
+                    {group.pageCount > 1 && (
+                      <span className="wrapped-awards-page-count">
+                        {group.pageIndex + 1}/{group.pageCount}
+                      </span>
+                    )}
                   </p>
                   <AwardRows awards={group.awards} />
                 </>
@@ -2255,7 +2313,7 @@ function WrappedStory({
       >
         <BrandMark />
         <div
-          className={`wrapped-final-card ${
+          className={`wrapped-final-card ${isHousehold ? 'is-household' : ''} ${
             shareStyle === 'photo' && photoUrl ? 'has-photo' : ''
           }`}
           onPointerDown={handlePhotoPointerDown}
