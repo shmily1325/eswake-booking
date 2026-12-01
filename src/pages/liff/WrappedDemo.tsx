@@ -336,7 +336,7 @@ async function createWrappedCard(
     context.fillText(householdName, 70, 300)
     context.fillStyle = CYAN
     context.font = '900 116px Arial, sans-serif'
-    context.fillText('TWO RIDERS.', 64, 470)
+    context.fillText('RIDE TOGETHER.', 64, 470)
 
     wrapped.riderBreakdown.forEach((rider, index) => {
       const top = 610 + index * 480
@@ -360,7 +360,7 @@ async function createWrappedCard(
 
     context.fillStyle = 'rgba(255,255,255,0.54)'
     context.font = '700 27px Arial, sans-serif'
-    context.fillText('TWO RIDERS. ONE YEAR.  ES WAKE SCHOOL', 72, 1740)
+    context.fillText('ES WAKE SCHOOL', 72, 1720)
   } else {
     context.fillStyle = ACCENT
     context.font = '900 108px Arial, "Noto Sans TC", sans-serif'
@@ -407,26 +407,41 @@ async function createWrappedCard(
 
   const medals = getMedalCounts(wrapped.awards)
   if (medals.gold + medals.silver + medals.bronze > 0) {
+    const separatorY = isHousehold ? 1760 : 1800
     context.strokeStyle = 'rgba(255,255,255,.2)'
     context.lineWidth = 2
     context.beginPath()
-    context.moveTo(72, 1800)
-    context.lineTo(1008, 1800)
+    context.moveTo(72, separatorY)
+    context.lineTo(1008, separatorY)
     context.stroke()
 
     try {
       const trophy = await loadImage('/es-wake-trophy.svg')
-      context.drawImage(trophy, 72, 1824, 52, 52)
+      context.drawImage(trophy, 72, isHousehold ? 1792 : 1824, 52, 52)
     } catch {
       // The medal text remains available if the icon asset cannot be loaded.
     }
     context.fillStyle = ACCENT
-    context.font = '900 31px Arial, "Noto Sans TC", sans-serif'
-    context.fillText(
-      `🥇 ${medals.gold}   🥈 ${medals.silver}   🥉 ${medals.bronze}`,
-      148,
-      1862,
-    )
+    if (isHousehold) {
+      wrapped.riderBreakdown.forEach((rider, index) => {
+        const riderAwards = wrapped.awards.filter(award =>
+          award.athlete_name.toLocaleLowerCase() === rider.name.toLocaleLowerCase())
+        const riderMedals = getMedalCounts(riderAwards)
+        context.font = '900 24px Arial, "Noto Sans TC", sans-serif'
+        context.fillText(
+          `${rider.name}   🥇 ${riderMedals.gold}   🥈 ${riderMedals.silver}   🥉 ${riderMedals.bronze}`,
+          148,
+          1818 + index * 48,
+        )
+      })
+    } else {
+      context.font = '900 31px Arial, "Noto Sans TC", sans-serif'
+      context.fillText(
+        `🥇 ${medals.gold}   🥈 ${medals.silver}   🥉 ${medals.bronze}`,
+        148,
+        1862,
+      )
+    }
   }
 
   return canvasToBlob(canvas)
@@ -492,6 +507,32 @@ function MedalSummary({ awards }: { awards: LiffCompetitionAward[] }) {
       <span>🥇 {medals.gold}</span>
       <span>🥈 {medals.silver}</span>
       <span>🥉 {medals.bronze}</span>
+    </div>
+  )
+}
+
+function HouseholdMedalSummary({
+  riders,
+  awards,
+}: {
+  riders: RiderBreakdown[]
+  awards: LiffCompetitionAward[]
+}) {
+  return (
+    <div className="wrapped-household-medals">
+      {riders.map(rider => {
+        const riderAwards = awards.filter(award =>
+          award.athlete_name.toLocaleLowerCase() === rider.name.toLocaleLowerCase())
+        const medals = getMedalCounts(riderAwards)
+        return (
+          <div key={rider.name}>
+            <b>{rider.name}</b>
+            <span>🥇 {medals.gold}</span>
+            <span>🥈 {medals.silver}</span>
+            <span>🥉 {medals.bronze}</span>
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -1427,6 +1468,28 @@ function WrappedStory({
         }
         .wrapped-medal-summary span { white-space: nowrap; }
         .wrapped-medal-summary b { color: #fff; }
+        .wrapped-household-medals {
+          width: 100%;
+          margin-top: 10px;
+          padding-top: 9px;
+          border-top: 1px solid rgba(255,255,255,.16);
+        }
+        .wrapped-household-medals div {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) repeat(3, auto);
+          align-items: center;
+          gap: 10px;
+          padding: 5px 0;
+          color: rgba(255,255,255,.78);
+          font: 850 11px/1 Arial, var(--font-ui);
+        }
+        .wrapped-household-medals b {
+          overflow: hidden;
+          color: var(--wrapped-cyan);
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .wrapped-household-medals span { white-space: nowrap; }
         .wrapped-award-single {
           position: relative;
           z-index: 1;
@@ -2368,7 +2431,6 @@ function WrappedStory({
                   </div>
                 ))}
               </div>
-              <div className="wrapped-final-signoff">TWO RIDERS. ONE YEAR.</div>
             </>
           ) : shareStyle === 'photo' && photoUrl ? (
             <div className="wrapped-final-photo-content">
@@ -2400,7 +2462,16 @@ function WrappedStory({
               <div className="wrapped-final-signoff">RIDE TOGETHER.</div>
             </>
           )}
-          {medalAwards.length > 0 && <MedalSummary awards={medalAwards} />}
+          {medalAwards.length > 0 && (
+            isHousehold ? (
+              <HouseholdMedalSummary
+                riders={wrapped.riderBreakdown}
+                awards={medalAwards}
+              />
+            ) : (
+              <MedalSummary awards={medalAwards} />
+            )
+          )}
         </div>
         <div data-reveal="late">
           <div className="wrapped-share-editor">
