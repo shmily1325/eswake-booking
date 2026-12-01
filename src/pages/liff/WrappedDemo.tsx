@@ -1268,7 +1268,7 @@ function WrappedStory({
           box-shadow: 0 24px 80px rgba(0,0,0,.5);
           overflow: hidden;
         }
-        .wrapped-final-card > :not(.wrapped-final-photo) { position: relative; z-index: 1; }
+        .wrapped-final-card > :not(.wrapped-final-photo) { position: relative; z-index: 2; }
         .wrapped-final-photo {
           position: absolute;
           inset: 0;
@@ -1289,12 +1289,13 @@ function WrappedStory({
         .wrapped-final-card.has-photo::after {
           background: linear-gradient(
             to bottom,
-            rgba(0,0,0,.52),
-            rgba(0,0,0,.08) 28%,
-            rgba(0,0,0,.03) 48%,
-            rgba(0,0,0,.34) 68%,
-            rgba(0,0,0,.96)
+            rgba(0,0,0,.58),
+            rgba(0,0,0,.1) 26%,
+            rgba(0,0,0,.05) 43%,
+            rgba(0,0,0,.55) 64%,
+            rgba(0,0,0,.98)
           );
+          z-index: 1;
         }
         .wrapped-final-card.has-photo {
           cursor: grab;
@@ -1384,6 +1385,7 @@ function WrappedStory({
         .wrapped-final-photo-content .wrapped-final-award {
           margin-top: 13px;
           font-size: clamp(29px, 9.5vw, 40px);
+          text-shadow: 0 3px 18px rgba(0,0,0,.95);
         }
         .wrapped-final-photo-content .wrapped-final-award[data-lines="2"] {
           font-size: clamp(26px, 8.5vw, 35px);
