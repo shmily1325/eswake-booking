@@ -118,6 +118,22 @@ BEGIN
             WHEN bp.coach_id = v_jerry_coach_id THEN '甯甯'
             ELSE '澤澤'
           END
+        WHEN p_year = 2026
+         AND COALESCE(bp.member_id, proxy.member_id) =
+          'f67b29d2-e8b4-4be9-83e0-aad2c5e9d44f'::UUID THEN
+          CASE
+            WHEN BTRIM(COALESCE(b.actual_rider, '')) ~* 'woody'
+             AND BTRIM(COALESCE(b.actual_rider, '')) ~* '(timmy|tommy)'
+              THEN '__split__'
+            WHEN BTRIM(COALESCE(b.actual_rider, '')) ~* 'woody' THEN 'Woody'
+            WHEN BTRIM(COALESCE(b.actual_rider, '')) ~* '(timmy|tommy)' THEN 'Timmy'
+            WHEN BTRIM(COALESCE(b.notes, '')) ~* 'woody'
+             AND BTRIM(COALESCE(b.notes, '')) ~* '(timmy|tommy)'
+              THEN '__split__'
+            WHEN BTRIM(COALESCE(b.notes, '')) ~* 'woody' THEN 'Woody'
+            WHEN BTRIM(COALESCE(b.notes, '')) ~* '(timmy|tommy)' THEN 'Timmy'
+            ELSE '__split__'
+          END
         ELSE NULL
       END AS rider_name
     FROM public.booking_participants AS bp
@@ -195,33 +211,78 @@ BEGIN
     FROM coach_totals_with_share AS ct
     GROUP BY ct.member_id
   ),
-  rider_totals AS (
+  rider_participant_data AS (
     SELECT
       pd.member_id,
       pd.rider_name,
-      COALESCE(SUM(pd.duration_min) FILTER (WHERE NOT pd.is_land), 0)::INTEGER AS water_minutes,
-      COUNT(*) FILTER (WHERE NOT pd.is_land)::INTEGER AS water_sessions,
-      COALESCE(SUM(pd.duration_min) FILTER (WHERE pd.is_land), 0)::INTEGER AS land_minutes,
-      COUNT(*) FILTER (WHERE pd.is_land)::INTEGER AS land_sessions,
-      COALESCE(SUM(pd.duration_min), 0)::INTEGER AS total_minutes,
-      COUNT(*)::INTEGER AS total_sessions,
-      COUNT(DISTINCT LEFT(pd.start_at, 7))::INTEGER AS active_months
+      pd.duration_min::NUMERIC AS rider_duration_min,
+      pd.start_at,
+      pd.is_land,
+      pd.coach_id,
+      pd.coach_name,
+      pd.boat_name
     FROM participant_data AS pd
     WHERE pd.rider_name IS NOT NULL
-    GROUP BY pd.member_id, pd.rider_name
+      AND pd.rider_name <> '__split__'
+
+    UNION ALL
+
+    SELECT
+      pd.member_id,
+      split.rider_name,
+      pd.duration_min::NUMERIC / 2 AS rider_duration_min,
+      pd.start_at,
+      pd.is_land,
+      pd.coach_id,
+      pd.coach_name,
+      pd.boat_name
+    FROM participant_data AS pd
+    CROSS JOIN (
+      VALUES ('Timmy'::TEXT), ('Woody'::TEXT)
+    ) AS split(rider_name)
+    WHERE pd.rider_name = '__split__'
+  ),
+  rider_totals AS (
+    SELECT
+      rpd.member_id,
+      rpd.rider_name,
+      CASE
+        WHEN rpd.member_id = 'f67b29d2-e8b4-4be9-83e0-aad2c5e9d44f'::UUID
+         AND rpd.rider_name = 'Timmy'
+          THEN FLOOR(COALESCE(SUM(rpd.rider_duration_min) FILTER (WHERE NOT rpd.is_land), 0))::INTEGER
+        WHEN rpd.member_id = 'f67b29d2-e8b4-4be9-83e0-aad2c5e9d44f'::UUID
+         AND rpd.rider_name = 'Woody'
+          THEN CEIL(COALESCE(SUM(rpd.rider_duration_min) FILTER (WHERE NOT rpd.is_land), 0))::INTEGER
+        ELSE ROUND(COALESCE(SUM(rpd.rider_duration_min) FILTER (WHERE NOT rpd.is_land), 0))::INTEGER
+      END AS water_minutes,
+      COUNT(*) FILTER (WHERE NOT rpd.is_land)::INTEGER AS water_sessions,
+      ROUND(COALESCE(SUM(rpd.rider_duration_min) FILTER (WHERE rpd.is_land), 0))::INTEGER AS land_minutes,
+      COUNT(*) FILTER (WHERE rpd.is_land)::INTEGER AS land_sessions,
+      CASE
+        WHEN rpd.member_id = 'f67b29d2-e8b4-4be9-83e0-aad2c5e9d44f'::UUID
+         AND rpd.rider_name = 'Timmy'
+          THEN FLOOR(COALESCE(SUM(rpd.rider_duration_min), 0))::INTEGER
+        WHEN rpd.member_id = 'f67b29d2-e8b4-4be9-83e0-aad2c5e9d44f'::UUID
+         AND rpd.rider_name = 'Woody'
+          THEN CEIL(COALESCE(SUM(rpd.rider_duration_min), 0))::INTEGER
+        ELSE ROUND(COALESCE(SUM(rpd.rider_duration_min), 0))::INTEGER
+      END AS total_minutes,
+      COUNT(*)::INTEGER AS total_sessions,
+      COUNT(DISTINCT LEFT(rpd.start_at, 7))::INTEGER AS active_months
+    FROM rider_participant_data AS rpd
+    GROUP BY rpd.member_id, rpd.rider_name
   ),
   rider_coach_totals AS (
     SELECT
-      pd.member_id,
-      pd.rider_name,
-      pd.coach_id,
-      pd.coach_name,
-      SUM(pd.duration_min)::INTEGER AS minutes,
+      rpd.member_id,
+      rpd.rider_name,
+      rpd.coach_id,
+      rpd.coach_name,
+      ROUND(SUM(rpd.rider_duration_min))::INTEGER AS minutes,
       COUNT(*)::INTEGER AS sessions
-    FROM participant_data AS pd
-    WHERE pd.rider_name IS NOT NULL
-      AND pd.coach_name IS NOT NULL
-    GROUP BY pd.member_id, pd.rider_name, pd.coach_id, pd.coach_name
+    FROM rider_participant_data AS rpd
+    WHERE rpd.coach_name IS NOT NULL
+    GROUP BY rpd.member_id, rpd.rider_name, rpd.coach_id, rpd.coach_name
   ),
   rider_coach_summary AS (
     SELECT
@@ -244,15 +305,14 @@ BEGIN
   ),
   rider_boat_totals AS (
     SELECT
-      pd.member_id,
-      pd.rider_name,
-      pd.boat_name,
-      SUM(pd.duration_min)::INTEGER AS minutes
-    FROM participant_data AS pd
-    WHERE pd.rider_name IS NOT NULL
-      AND NOT pd.is_land
-      AND pd.boat_name IS NOT NULL
-    GROUP BY pd.member_id, pd.rider_name, pd.boat_name
+      rpd.member_id,
+      rpd.rider_name,
+      rpd.boat_name,
+      ROUND(SUM(rpd.rider_duration_min))::INTEGER AS minutes
+    FROM rider_participant_data AS rpd
+    WHERE NOT rpd.is_land
+      AND rpd.boat_name IS NOT NULL
+    GROUP BY rpd.member_id, rpd.rider_name, rpd.boat_name
   ),
   rider_boat_summary AS (
     SELECT
@@ -267,13 +327,12 @@ BEGIN
   ),
   rider_month_totals AS (
     SELECT
-      pd.member_id,
-      pd.rider_name,
-      LEFT(pd.start_at, 7) AS month,
-      SUM(pd.duration_min)::INTEGER AS minutes
-    FROM participant_data AS pd
-    WHERE pd.rider_name IS NOT NULL
-    GROUP BY pd.member_id, pd.rider_name, LEFT(pd.start_at, 7)
+      rpd.member_id,
+      rpd.rider_name,
+      LEFT(rpd.start_at, 7) AS month,
+      ROUND(SUM(rpd.rider_duration_min))::INTEGER AS minutes
+    FROM rider_participant_data AS rpd
+    GROUP BY rpd.member_id, rpd.rider_name, LEFT(rpd.start_at, 7)
   ),
   rider_month_summary AS (
     SELECT
@@ -367,6 +426,8 @@ BEGIN
             WHEN 'Dexter' THEN 2
             WHEN '甯甯' THEN 1
             WHEN '澤澤' THEN 2
+            WHEN 'Timmy' THEN 1
+            WHEN 'Woody' THEN 2
             ELSE 3
           END
       ) AS rider_breakdown
@@ -719,6 +780,7 @@ BEGIN
         '3ba83648-1f69-418a-8939-76a83e7014cb'::UUID,
         '7d99128c-f292-4396-8431-2bab1880e307'::UUID,
         '3439ea59-8565-4eae-bd44-34214a594d91'::UUID,
+        'f67b29d2-e8b4-4be9-83e0-aad2c5e9d44f'::UUID,
         'f20baea4-dc75-4e8e-ab1c-5bda5c3b508e'::UUID,
         'fc6b3861-21ea-4a32-8ce0-8ee7e5561cdf'::UUID
       )
@@ -798,6 +860,11 @@ BEGIN
         myw.member_id = '7d99128c-f292-4396-8431-2bab1880e307'::UUID
         AND myw.rider_breakdown @> '[{"name":"甯甯"},{"name":"澤澤"}]'::JSONB
       )
+      OR
+      (
+        myw.member_id = 'f67b29d2-e8b4-4be9-83e0-aad2c5e9d44f'::UUID
+        AND myw.rider_breakdown @> '[{"name":"Timmy"},{"name":"Woody"}]'::JSONB
+      )
     )
     AND (
       SELECT COALESCE(SUM((rider.value ->> 'water_minutes')::INTEGER), 0)
@@ -808,9 +875,9 @@ BEGIN
       FROM JSONB_ARRAY_ELEMENTS(myw.rider_breakdown) AS rider(value)
     ) = myw.total_minutes;
 
-  IF v_valid_family_count <> 2 THEN
+  IF v_valid_family_count <> 3 THEN
     RAISE EXCEPTION
-      'Expected 2 complete family wrapped breakdowns, found %',
+      'Expected 3 complete family wrapped breakdowns, found %',
       v_valid_family_count;
   END IF;
 END;

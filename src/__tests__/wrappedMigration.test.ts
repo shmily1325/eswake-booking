@@ -40,7 +40,7 @@ describe('2026 member wrapped migration', () => {
     )
   })
 
-  it('limits the five-account preview switcher to Ming', () => {
+  it('limits the six-account preview switcher to Ming', () => {
     expect(migration).toContain('get_liff_member_wrapped_previews')
     expect(migration).toContain(
       "v_requester_member_id IS DISTINCT FROM\n    '3ba83648-1f69-418a-8939-76a83e7014cb'::UUID",
@@ -50,6 +50,9 @@ describe('2026 member wrapped migration', () => {
     )
     expect(migration).toContain(
       "'3439ea59-8565-4eae-bd44-34214a594d91'::UUID",
+    )
+    expect(migration).toContain(
+      "'f67b29d2-e8b4-4be9-83e0-aad2c5e9d44f'::UUID",
     )
   })
 
@@ -78,5 +81,16 @@ describe('2026 member wrapped migration', () => {
     expect(migration).toContain("'top_boat', rm.top_boat")
     expect(migration).toContain("'peak_month', rm.peak_month")
     expect(migration).toContain("'title', CASE")
+  })
+
+  it('estimates the Joye household split from rider fields and notes', () => {
+    expect(migration).toContain(
+      "'f67b29d2-e8b4-4be9-83e0-aad2c5e9d44f'::UUID",
+    )
+    expect(migration).toContain("THEN '__split__'")
+    expect(migration).toContain('pd.duration_min::NUMERIC / 2')
+    expect(migration).toContain("WHEN 'Timmy' THEN 1")
+    expect(migration).toContain("WHEN 'Woody' THEN 2")
+    expect(migration).toContain('Expected 3 complete family wrapped breakdowns')
   })
 })
