@@ -1059,7 +1059,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       })
     }
 
-    const checksum = result.manifest?.checksum || result.run.manifest_checksum
+    const manifest = 'manifest' in result ? result.manifest : undefined
+    const checksum = manifest?.checksum || result.run.manifest_checksum
     if (Date.now() - startedAt < 280_000) {
       await clearTransientStorageLogs(
         supabase,
@@ -1095,7 +1096,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       manifest: {
         formatVersion: STORAGE_BACKUP_FORMAT_VERSION,
         bucket: STORAGE_BACKUP_BUCKET,
-        backupTime: result.manifest?.backupTime || result.run.started_at,
+        backupTime: manifest?.backupTime || result.run.started_at,
         fileCount: Number(result.run.object_count),
         totalBytes: Number(result.run.total_bytes),
         checksum,
