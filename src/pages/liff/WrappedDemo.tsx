@@ -537,6 +537,27 @@ function HouseholdMedalSummary({
   )
 }
 
+function RiderMedalSummary({
+  riderName,
+  awards,
+}: {
+  riderName: string
+  awards: LiffCompetitionAward[]
+}) {
+  const riderAwards = awards.filter(award =>
+    award.athlete_name.toLocaleLowerCase() === riderName.toLocaleLowerCase())
+  const medals = getMedalCounts(riderAwards)
+  if (medals.gold + medals.silver + medals.bronze === 0) return null
+
+  return (
+    <span className="wrapped-rider-medals">
+      <span>🥇 {medals.gold}</span>
+      <span>🥈 {medals.silver}</span>
+      <span>🥉 {medals.bronze}</span>
+    </span>
+  )
+}
+
 function AwardRows({ awards }: { awards: LiffCompetitionAward[] }) {
   return (
     <div className="wrapped-award-list" aria-label="賽事獲獎紀錄">
@@ -1490,6 +1511,14 @@ function WrappedStory({
           white-space: nowrap;
         }
         .wrapped-household-medals span { white-space: nowrap; }
+        .wrapped-rider-medals {
+          display: flex;
+          gap: 9px;
+          margin-top: 7px;
+          color: rgba(255,255,255,.78);
+          font: 850 10px/1 Arial, var(--font-ui);
+        }
+        .wrapped-rider-medals span { white-space: nowrap; }
         .wrapped-award-single {
           position: relative;
           z-index: 1;
@@ -2428,6 +2457,7 @@ function WrappedStory({
                     <b>{rider.name}</b>
                     <strong>{rider.waterMinutes.toLocaleString('en-US')}</strong>
                     <p>MINUTES · {rider.title}</p>
+                    <RiderMedalSummary riderName={rider.name} awards={medalAwards} />
                   </div>
                 ))}
               </div>
@@ -2464,10 +2494,12 @@ function WrappedStory({
           )}
           {medalAwards.length > 0 && (
             isHousehold ? (
-              <HouseholdMedalSummary
-                riders={wrapped.riderBreakdown}
-                awards={medalAwards}
-              />
+              shareStyle === 'photo' && photoUrl ? (
+                <HouseholdMedalSummary
+                  riders={wrapped.riderBreakdown}
+                  awards={medalAwards}
+                />
+              ) : null
             ) : (
               <MedalSummary awards={medalAwards} />
             )
