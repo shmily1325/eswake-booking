@@ -21,6 +21,10 @@ const BACKGROUND = '#050505'
 const ACCENT = '#ffffff'
 const CYAN = '#37d9f0'
 const MING_MEMBER_ID = '3ba83648-1f69-418a-8939-76a83e7014cb'
+const WRAPPED_PREVIEW_ADMIN_MEMBER_IDS = new Set([
+  MING_MEMBER_ID,
+  '192d756c-ccf6-4d7d-8803-1e99ff9c47a4', // 吳昌諭／阿寶
+])
 
 interface CoachBreakdown {
   name: string
@@ -2661,6 +2665,7 @@ function UnavailableView() {
 export function WrappedDemoBanner({ memberId }: { memberId: string }) {
   const location = useLocation()
   const [wrapped, setWrapped] = useState<LiffMemberWrapped | null>(null)
+  const isPreviewAdmin = WRAPPED_PREVIEW_ADMIN_MEMBER_IDS.has(memberId)
 
   useEffect(() => {
     let active = true
@@ -2674,8 +2679,8 @@ export function WrappedDemoBanner({ memberId }: { memberId: string }) {
     }
   }, [memberId])
 
-  if (!wrapped) return null
-  const displayName = wrapped.display_name.toLocaleUpperCase('en-US')
+  if (!wrapped && !isPreviewAdmin) return null
+  const displayName = wrapped?.display_name.toLocaleUpperCase('en-US')
 
   return (
     <Link
@@ -2684,7 +2689,9 @@ export function WrappedDemoBanner({ memberId }: { memberId: string }) {
         search: location.search,
         hash: location.hash,
       }}
-      aria-label={`開啟 ${wrapped.display_name} 的 ${wrapped.year} 年度回顧`}
+      aria-label={wrapped
+        ? `開啟 ${wrapped.display_name} 的 ${wrapped.year} 年度回顧`
+        : '開啟 2026 會員年度回顧預覽'}
       style={{
         display: 'block',
         position: 'relative',
@@ -2719,11 +2726,15 @@ export function WrappedDemoBanner({ memberId }: { memberId: string }) {
           style={{ width: 28, height: 28, objectFit: 'contain' }}
         />
         <div style={{ color: CYAN, font: '800 10px/1 Arial, sans-serif', letterSpacing: '.14em' }}>
-          ES WRAPPED · {wrapped.year}
+          {wrapped ? `ES WRAPPED · ${wrapped.year}` : 'ADMIN PREVIEW · 2026'}
         </div>
       </div>
       <div style={{ position: 'relative', marginTop: 20, fontSize: 29, fontWeight: 900, lineHeight: 1.02, letterSpacing: '-.05em' }}>
-        {displayName}’S YEAR<br />ON THE WATER.
+        {wrapped ? (
+          <>{displayName}’S YEAR<br />ON THE WATER.</>
+        ) : (
+          <>2026 MEMBER<br />WRAPPED PREVIEW.</>
+        )}
       </div>
       <div
         style={{
@@ -2741,7 +2752,7 @@ export function WrappedDemoBanner({ memberId }: { memberId: string }) {
           letterSpacing: '.03em',
         }}
       >
-        開啟年度回顧 <span aria-hidden="true">→</span>
+        {wrapped ? '開啟年度回顧' : '開啟預覽'} <span aria-hidden="true">→</span>
       </div>
     </Link>
   )
