@@ -25,9 +25,9 @@ BEGIN
   WHERE year = 2026
     AND is_published = TRUE;
 
-  IF v_published_count <> 124 THEN
+  IF v_published_count <> 123 THEN
     RAISE EXCEPTION
-      'Expected 124 reviewed 2026 wrapped accounts, found %; release rolled back',
+      'Expected 123 reviewed 2026 wrapped accounts, found %; release rolled back',
       v_published_count;
   END IF;
 

@@ -699,11 +699,7 @@ SET title = '稀有浪客',
     updated_at = now()
 WHERE member_id = 'a629d637-28ca-46c1-8b16-e35fbb007830'::UUID
   AND year = 2026;
-UPDATE public.member_yearly_wrapped
-SET title = '記得常來',
-    title_copy = '今年先暖身，下次多來幾趟。',
-    title_source = 'manual',
-    updated_at = now()
+DELETE FROM public.member_yearly_wrapped
 WHERE member_id = 'd628bac8-b150-49aa-84c0-25d620263e7e'::UUID
   AND year = 2026;
 UPDATE public.member_yearly_wrapped
