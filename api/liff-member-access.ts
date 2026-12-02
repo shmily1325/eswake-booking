@@ -150,6 +150,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (!profile?.success) {
           return res.status(200).json({ success: false, error: '會員資料載入失敗' })
         }
+        console.info('LIFF bootstrap result', {
+          channelId: lineIdentity.channelId,
+          hasMember: Boolean(profile.member),
+        })
         if (!profile.member) {
           return res.status(200).json({
             success: true,
@@ -284,6 +288,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (rpc.error) {
       console.error('LIFF member RPC failed:', rpc.error.message)
       return res.status(500).json({ success: false, error: '服務暫時無法使用' })
+    }
+    if (action === 'wrappedPreviews') {
+      const previewResult = rpc.data as {
+        success?: boolean
+        error?: string
+        previews?: unknown[]
+      } | null
+      console.info('LIFF wrapped previews result', {
+        channelId: lineIdentity.channelId,
+        success: previewResult?.success === true,
+        previewCount: Array.isArray(previewResult?.previews)
+          ? previewResult.previews.length
+          : 0,
+        hasError: Boolean(previewResult?.error),
+      })
     }
     const result = rpc.data as { success?: boolean } | null
     if (result?.success === false && action === 'transactions') {
