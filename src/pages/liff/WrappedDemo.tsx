@@ -279,6 +279,10 @@ async function createWrappedCard(
   context.fillRect(0, 0, canvas.width, canvas.height)
 
   const isHousehold = wrapped.riderBreakdown.length > 0
+  const isTitleOnly = !isHousehold
+    && wrapped.waterMinutes === 0
+    && wrapped.landMinutes === 0
+    && wrapped.awards.length === 0
   const hasPhoto = Boolean(options.photoUrl)
   if (options.photoUrl) {
     const photo = await loadImage(options.photoUrl)
@@ -330,7 +334,37 @@ async function createWrappedCard(
 
   const titleLines = splitWrappedTitle(wrapped.title)
 
-  if (hasPhoto && isHousehold) {
+  if (hasPhoto && isTitleOnly) {
+    context.fillStyle = 'rgba(255,255,255,.76)'
+    context.font = '800 29px Arial, "Noto Sans TC", sans-serif'
+    context.fillText(`${wrapped.name} · ${wrapped.year}`, 72, 1310)
+
+    context.fillStyle = CYAN
+    drawWrappedTitle(context, titleLines, {
+      x: 70,
+      bottomY: 1460,
+      fontSize: titleLines.length > 1 ? 104 : 122,
+      lineHeight: .92,
+      maxWidth: 940,
+    })
+
+    context.fillStyle = ACCENT
+    drawWrappedCopy(context, wrapped.titleCopy, {
+      x: 72,
+      topY: 1510,
+      maxWidth: 920,
+      fontSize: 42,
+      minFontSize: 34,
+      maxLines: 2,
+      lineHeight: 1.32,
+    })
+    context.fillStyle = ACCENT
+    context.font = '900 150px Arial, sans-serif'
+    context.fillText('0', 64, 1740)
+    context.fillStyle = 'rgba(255,255,255,.58)'
+    context.font = '700 25px Arial, sans-serif'
+    context.fillText('MINUTES ON THE WATER', 72, 1790)
+  } else if (hasPhoto && isHousehold) {
     const householdName = wrapped.riderBreakdown
       .map(rider => rider.name.toLocaleUpperCase('en-US'))
       .join(' & ')
@@ -401,6 +435,39 @@ async function createWrappedCard(
     context.fillStyle = 'rgba(255,255,255,0.66)'
     context.font = '700 27px Arial, sans-serif'
     context.fillText('MINUTES ON THE WATER', 72, 1769)
+  } else if (isTitleOnly) {
+    context.fillStyle = ACCENT
+    context.font = '900 108px Arial, "Noto Sans TC", sans-serif'
+    context.fillText(wrapped.name, 70, 310)
+
+    context.fillStyle = CYAN
+    drawWrappedTitle(context, titleLines, {
+      x: 70,
+      bottomY: titleLines.length > 1 ? 670 : 570,
+      fontSize: titleLines.length > 1 ? 124 : 142,
+      lineHeight: .9,
+      maxWidth: 940,
+    })
+
+    context.fillStyle = ACCENT
+    drawWrappedCopy(context, wrapped.titleCopy, {
+      x: 72,
+      topY: titleLines.length > 1 ? 740 : 650,
+      maxWidth: 920,
+      fontSize: 46,
+      minFontSize: 36,
+      maxLines: 2,
+      lineHeight: 1.34,
+    })
+    context.fillStyle = ACCENT
+    context.font = '900 190px Arial, sans-serif'
+    context.fillText('0', 62, 1120)
+    context.fillStyle = 'rgba(255,255,255,.62)'
+    context.font = '700 30px Arial, sans-serif'
+    context.fillText('MINUTES ON THE WATER', 72, 1175)
+    context.fillStyle = 'rgba(255,255,255,.54)'
+    context.font = '700 27px Arial, sans-serif'
+    context.fillText('ES WAKE SCHOOL · 2026', 72, 1720)
   } else if (isHousehold) {
     const householdName = wrapped.riderBreakdown
       .map(rider => rider.name.toLocaleUpperCase('en-US'))
@@ -756,6 +823,10 @@ function WrappedStory({
   const animatedRiderMinutes = [animatedFirstRiderMinutes, animatedSecondRiderMinutes]
   const titleLines = splitWrappedTitle(wrapped.title)
   const isHousehold = wrapped.riderBreakdown.length > 0
+  const isTitleOnly = !isHousehold
+    && wrapped.waterMinutes === 0
+    && wrapped.landMinutes === 0
+    && wrapped.awards.length === 0
   const isTimmyWoodyHousehold = ['Timmy', 'Woody'].every(name =>
     wrapped.riderBreakdown.some(rider => rider.name.toLocaleLowerCase('en-US') === name.toLocaleLowerCase('en-US')),
   )
@@ -798,9 +869,9 @@ function WrappedStory({
       pageCount,
     }))
   })
-  const coachPanelIndex = wrapped.hideCoachPanel ? null : 2
-  const boatPanelIndex = wrapped.hideCoachPanel ? 2 : 3
-  const titlePanelIndex = boatPanelIndex + 1
+  const coachPanelIndex = isTitleOnly || wrapped.hideCoachPanel ? null : 2
+  const boatPanelIndex = isTitleOnly ? 2 : (wrapped.hideCoachPanel ? 2 : 3)
+  const titlePanelIndex = isTitleOnly ? 2 : boatPanelIndex + 1
   const awardPanelStartIndex = awardPages.length > 0 ? titlePanelIndex + 1 : null
   const finalPanelIndex = awardPanelStartIndex === null
     ? titlePanelIndex + 1
@@ -1899,6 +1970,28 @@ function WrappedStory({
           line-height: 1.45;
           overflow-wrap: anywhere;
         }
+        .wrapped-final-title-only-content {
+          display: flex;
+          flex: 1;
+          flex-direction: column;
+          padding-top: 13%;
+        }
+        .wrapped-final-title-only-content .wrapped-final-copy {
+          max-width: 280px;
+          font-size: 14px;
+          line-height: 1.55;
+        }
+        .wrapped-final-title-only-content .wrapped-final-signoff {
+          margin-top: auto;
+        }
+        .wrapped-final-card.has-photo .wrapped-final-title-only-content {
+          flex: 0 0 auto;
+          margin-top: auto;
+          padding-top: 0;
+        }
+        .wrapped-final-card.has-photo .wrapped-final-title-only-content .wrapped-final-signoff {
+          margin-top: 22px;
+        }
         .wrapped-final-photo-content {
           position: relative;
           z-index: 1;
@@ -2210,6 +2303,12 @@ function WrappedStory({
               YEAR ON<br />
               <span className="wrapped-cyan">THE WATER.</span>
             </h1>
+          ) : isTitleOnly ? (
+            <h1 className="wrapped-display">
+              {storyName}’S<br />
+              2026<br />
+              <span className="wrapped-cyan">TITLE.</span>
+            </h1>
           ) : (
             <h1 className="wrapped-display">
               {storyName}’S<br />
@@ -2389,6 +2488,7 @@ function WrappedStory({
       </section>
       )}
 
+      {!isTitleOnly && (
       <section
         ref={panelRef(boatPanelIndex)}
         data-panel-index={boatPanelIndex}
@@ -2431,6 +2531,7 @@ function WrappedStory({
         </div>
         <div data-reveal="late"><ScrollHint onNext={() => goToPanel(titlePanelIndex)} /></div>
       </section>
+      )}
 
       <section
         ref={panelRef(titlePanelIndex)}
@@ -2560,7 +2661,24 @@ function WrappedStory({
             <span>ES WAKE · {wrapped.year}</span>
             <img src={ES_BRAND.logoWhite} alt="ES Wake" />
           </div>
-          {isHousehold && shareStyle === 'photo' && photoUrl ? (
+          {isTitleOnly ? (
+            <div className={`wrapped-final-title-only-content ${
+              shareStyle === 'photo' && photoUrl ? 'wrapped-final-photo-content' : ''
+            }`}>
+              <div className={shareStyle === 'photo' && photoUrl
+                ? 'wrapped-final-photo-kicker'
+                : 'wrapped-final-name'}>
+                {wrapped.name}{shareStyle === 'photo' && photoUrl ? ` · ${wrapped.year}` : ''}
+              </div>
+              <div className="wrapped-final-award" data-lines={titleLines.length}>
+                {titleLines.map((line, index) => <span key={`${line}-${index}`}>{line}</span>)}
+              </div>
+              <div className="wrapped-final-copy">{wrapped.titleCopy}</div>
+              <div className="wrapped-final-minutes">0</div>
+              <div className="wrapped-final-label">MINUTES ON THE WATER</div>
+              <div className="wrapped-final-signoff">ES WAKE SCHOOL</div>
+            </div>
+          ) : isHousehold && shareStyle === 'photo' && photoUrl ? (
             <div className="wrapped-final-photo-content wrapped-final-household-photo-content">
               <div className="wrapped-final-photo-kicker">{storyName} · {wrapped.year}</div>
               <div className="wrapped-final-award">
