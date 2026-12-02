@@ -1,7 +1,7 @@
 BEGIN;
 
--- Publish the reviewed 2026 audience:
--- active LINE binding + positive riding minutes.
+-- Publish the reviewed 2026 audience imported by migration 266.
+-- Migration 266 marks every account included in the review workbook as manual.
 -- Household accounts count once even when the workbook contains two rider rows.
 UPDATE public.member_yearly_wrapped
 SET is_published = FALSE,
@@ -12,13 +12,7 @@ UPDATE public.member_yearly_wrapped AS wrapped
 SET is_published = TRUE,
     updated_at = now()
 WHERE wrapped.year = 2026
-  AND wrapped.water_minutes > 0
-  AND EXISTS (
-    SELECT 1
-    FROM public.line_bindings AS binding
-    WHERE binding.member_id = wrapped.member_id
-      AND binding.status = 'active'
-  );
+  AND wrapped.title_source = 'manual';
 
 DO $validation$
 DECLARE
@@ -42,15 +36,7 @@ BEGIN
   FROM public.member_yearly_wrapped AS wrapped
   WHERE wrapped.year = 2026
     AND wrapped.is_published = TRUE
-    AND (
-      wrapped.water_minutes <= 0
-      OR NOT EXISTS (
-        SELECT 1
-        FROM public.line_bindings AS binding
-        WHERE binding.member_id = wrapped.member_id
-          AND binding.status = 'active'
-      )
-    );
+    AND wrapped.title_source <> 'manual';
 
   IF v_invalid_count <> 0 THEN
     RAISE EXCEPTION
