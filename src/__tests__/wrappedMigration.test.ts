@@ -78,6 +78,7 @@ describe('2026 member wrapped migration', () => {
     expect(migration).toContain("ELSE '澤澤'")
     expect(migration).toContain('bp.coach_id = v_jerry_coach_id')
     expect(migration).toContain("IN ('阿寶', '天空')")
+    expect(migration).toContain("BTRIM(COALESCE(c.name, '')) = '許書源'")
     expect(migration).toContain('Expected exactly one Jerry coach')
     expect(migration).toContain("'top_boat', rm.top_boat")
     expect(migration).toContain("'peak_month', rm.peak_month")

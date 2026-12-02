@@ -101,7 +101,16 @@ BEGIN
         ELSE FALSE
       END AS is_land,
       c.id AS coach_id,
-      CASE WHEN bp.is_teaching IS TRUE THEN c.name END AS coach_name,
+      CASE
+        WHEN bp.is_teaching IS TRUE
+         AND NOT (
+          p_year = 2026
+          AND COALESCE(bp.member_id, proxy.member_id) =
+            '7d99128c-f292-4396-8431-2bab1880e307'::UUID
+          AND BTRIM(COALESCE(c.name, '')) = '許書源'
+        )
+          THEN c.name
+      END AS coach_name,
       bo.name AS boat_name,
       CASE
         WHEN p_year = 2026
