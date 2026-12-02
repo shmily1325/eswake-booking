@@ -208,6 +208,50 @@ function drawWrappedTitle(
   })
 }
 
+function drawWrappedCopy(
+  context: CanvasRenderingContext2D,
+  text: string,
+  options: {
+    x: number
+    topY: number
+    maxWidth: number
+    fontSize: number
+    minFontSize: number
+    maxLines: number
+    lineHeight: number
+  },
+) {
+  const characters = Array.from(text.trim())
+  let fontSize = options.fontSize
+  let lines: string[] = []
+
+  while (fontSize >= options.minFontSize) {
+    context.font = `800 ${fontSize}px Arial, "Noto Sans TC", sans-serif`
+    lines = []
+    let line = ''
+    characters.forEach(character => {
+      const candidate = `${line}${character}`
+      if (line && context.measureText(candidate).width > options.maxWidth) {
+        lines.push(line)
+        line = character
+      } else {
+        line = candidate
+      }
+    })
+    if (line) lines.push(line)
+    if (lines.length <= options.maxLines) break
+    fontSize -= 2
+  }
+
+  lines.forEach((line, index) => {
+    context.fillText(
+      line,
+      options.x,
+      options.topY + fontSize + index * fontSize * options.lineHeight,
+    )
+  })
+}
+
 async function loadImage(src: string): Promise<HTMLImageElement> {
   const image = new Image()
   image.src = src
@@ -306,7 +350,8 @@ async function createWrappedCard(
     })
   } else if (hasPhoto) {
     const titleFontSize = titleLines.length > 1 ? 100 : 116
-    const titleTopY = 1490 - titleFontSize * .92 * (titleLines.length - 1)
+    const titleBottomY = 1405
+    const titleTopY = titleBottomY - titleFontSize * .92 * (titleLines.length - 1)
 
     context.fillStyle = 'rgba(255,255,255,.76)'
     context.font = '800 29px Arial, "Noto Sans TC", sans-serif'
@@ -315,18 +360,29 @@ async function createWrappedCard(
     context.fillStyle = CYAN
     drawWrappedTitle(context, titleLines, {
       x: 70,
-      bottomY: 1490,
+      bottomY: titleBottomY,
       fontSize: titleFontSize,
       lineHeight: .92,
       maxWidth: 940,
     })
 
     context.fillStyle = ACCENT
+    drawWrappedCopy(context, wrapped.titleCopy, {
+      x: 72,
+      topY: 1450,
+      maxWidth: 920,
+      fontSize: 38,
+      minFontSize: 30,
+      maxLines: 2,
+      lineHeight: 1.32,
+    })
+
+    context.fillStyle = ACCENT
     context.font = '900 168px Arial, sans-serif'
-    context.fillText(wrapped.waterMinutes.toLocaleString('en-US'), 62, 1700)
+    context.fillText(wrapped.waterMinutes.toLocaleString('en-US'), 62, 1715)
     context.fillStyle = 'rgba(255,255,255,0.66)'
     context.font = '700 27px Arial, sans-serif'
-    context.fillText('MINUTES ON THE WATER', 72, 1754)
+    context.fillText('MINUTES ON THE WATER', 72, 1769)
   } else if (isHousehold) {
     const householdName = wrapped.riderBreakdown
       .map(rider => rider.name.toLocaleUpperCase('en-US'))
@@ -398,8 +454,15 @@ async function createWrappedCard(
     })
 
     context.fillStyle = ACCENT
-    context.font = '800 42px Arial, "Noto Sans TC", sans-serif'
-    context.fillText(wrapped.titleCopy, 72, 1630)
+    drawWrappedCopy(context, wrapped.titleCopy, {
+      x: 72,
+      topY: titleLines.length > 1 ? 650 : 565,
+      maxWidth: 920,
+      fontSize: 42,
+      minFontSize: 34,
+      maxLines: 2,
+      lineHeight: 1.32,
+    })
     context.fillStyle = 'rgba(255,255,255,0.54)'
     context.font = '700 27px Arial, "Noto Sans TC", sans-serif'
     context.fillText('RIDE TOGETHER.  ES WAKE SCHOOL', 72, 1700)
@@ -1462,7 +1525,12 @@ function WrappedStory({
           font: 900 clamp(38px, 12vw, 58px)/.86 Arial Black, Arial, var(--font-ui);
           letter-spacing: -.065em;
         }
-        .wrapped-awards-heading span { color: var(--wrapped-cyan); }
+        .wrapped-awards-heading span {
+          display: inline-block;
+          color: var(--wrapped-cyan);
+          font-size: 1.12em;
+          line-height: .84;
+        }
         .wrapped-awards-summary {
           position: relative;
           z-index: 1;
@@ -1790,11 +1858,12 @@ function WrappedStory({
           letter-spacing: .14em;
         }
         .wrapped-final-copy {
-          margin-top: 16px;
+          margin-top: 12px;
           color: rgba(255,255,255,.78);
           font-size: 11px;
           font-weight: 750;
           line-height: 1.45;
+          overflow-wrap: anywhere;
         }
         .wrapped-final-photo-content {
           position: relative;
@@ -1814,8 +1883,16 @@ function WrappedStory({
         .wrapped-final-photo-content .wrapped-final-award[data-lines="2"] {
           font-size: clamp(26px, 8.5vw, 35px);
         }
+        .wrapped-final-photo-content .wrapped-final-copy {
+          max-width: 290px;
+          margin-top: 11px;
+          color: rgba(255,255,255,.92);
+          font-size: 11px;
+          line-height: 1.45;
+          text-shadow: 0 2px 12px rgba(0,0,0,.95);
+        }
         .wrapped-final-photo-content .wrapped-final-minutes {
-          margin-top: 20px;
+          margin-top: 17px;
           font-size: clamp(46px, 14vw, 64px);
         }
         .wrapped-final-household-photo-stats {
@@ -2468,6 +2545,7 @@ function WrappedStory({
               <div className="wrapped-final-award" data-lines={titleLines.length}>
                 {titleLines.map((line, index) => <span key={`${line}-${index}`}>{line}</span>)}
               </div>
+              <div className="wrapped-final-copy">{wrapped.titleCopy}</div>
               <div className="wrapped-final-minutes">
                 {wrapped.waterMinutes.toLocaleString('en-US')}
               </div>
@@ -2479,6 +2557,7 @@ function WrappedStory({
               <div className="wrapped-final-award" data-lines={titleLines.length}>
                 {titleLines.map((line, index) => <span key={`${line}-${index}`}>{line}</span>)}
               </div>
+              <div className="wrapped-final-copy">{wrapped.titleCopy}</div>
               <div className="wrapped-final-minutes">
                 {wrapped.waterMinutes.toLocaleString('en-US')}
               </div>
@@ -2488,7 +2567,6 @@ function WrappedStory({
                 <div><strong>{wrapped.coaches.length}</strong><span>COACHES</span></div>
                 <div><strong>{wrapped.boat}</strong><span>YOUR BOAT</span></div>
               </div>
-              <div className="wrapped-final-copy">{wrapped.titleCopy}</div>
               <div className="wrapped-final-signoff">RIDE TOGETHER.</div>
             </>
           )}
