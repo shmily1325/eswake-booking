@@ -115,7 +115,9 @@ BEGIN
          AND COALESCE(bp.member_id, proxy.member_id) =
           '7d99128c-f292-4396-8431-2bab1880e307'::UUID THEN
           CASE
-            WHEN bp.coach_id = v_jerry_coach_id THEN '甯甯'
+            WHEN bp.coach_id = v_jerry_coach_id
+              OR BTRIM(COALESCE(c.name, '')) IN ('阿寶', '天空')
+              THEN '甯甯'
             ELSE '澤澤'
           END
         WHEN p_year = 2026
