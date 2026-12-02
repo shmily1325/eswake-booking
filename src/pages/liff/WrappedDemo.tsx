@@ -336,21 +336,34 @@ async function createWrappedCard(
       .join(' & ')
     context.fillStyle = 'rgba(255,255,255,.76)'
     context.font = '800 29px Arial, "Noto Sans TC", sans-serif'
-    context.fillText(`${householdName} · ${wrapped.year}`, 72, 1390)
+    context.fillText(`${householdName} · ${wrapped.year}`, 72, 1260)
     context.fillStyle = CYAN
-    context.font = '900 90px Arial, sans-serif'
-    context.fillText('RIDE TOGETHER.', 66, 1500)
+    context.font = '900 82px Arial, sans-serif'
+    context.fillText('RIDE TOGETHER.', 66, 1360)
 
     wrapped.riderBreakdown.forEach((rider, index) => {
-      const y = 1605 + index * 120
+      const y = 1450 + index * 165
       context.fillStyle = ACCENT
-      context.font = '800 34px Arial, "Noto Sans TC", sans-serif'
+      context.font = '800 31px Arial, "Noto Sans TC", sans-serif'
       context.fillText(rider.name, 72, y)
-      context.font = '900 70px Arial, sans-serif'
-      context.fillText(rider.waterMinutes.toLocaleString('en-US'), 330, y)
+      context.fillStyle = CYAN
+      context.font = '900 35px Arial, "Noto Sans TC", sans-serif'
+      context.fillText(rider.title, 72, y + 43)
+      context.fillStyle = ACCENT
+      drawWrappedCopy(context, rider.titleCopy, {
+        x: 72,
+        topY: y + 53,
+        maxWidth: 620,
+        fontSize: 24,
+        minFontSize: 20,
+        maxLines: 2,
+        lineHeight: 1.25,
+      })
+      context.font = '900 54px Arial, sans-serif'
+      context.fillText(rider.waterMinutes.toLocaleString('en-US'), 760, y + 43)
       context.fillStyle = 'rgba(255,255,255,.58)'
-      context.font = '700 22px Arial, sans-serif'
-      context.fillText('MINUTES', 650, y)
+      context.font = '700 18px Arial, sans-serif'
+      context.fillText('MINUTES', 766, y + 73)
     })
   } else if (hasPhoto) {
     const titleFontSize = titleLines.length > 1 ? 100 : 116
@@ -417,6 +430,15 @@ async function createWrappedCard(
       context.fillStyle = ACCENT
       context.font = '800 45px Arial, "Noto Sans TC", sans-serif'
       context.fillText(rider.title, 72, top + 300)
+      drawWrappedCopy(context, rider.titleCopy, {
+        x: 72,
+        topY: top + 316,
+        maxWidth: 900,
+        fontSize: 30,
+        minFontSize: 24,
+        maxLines: 2,
+        lineHeight: 1.3,
+      })
     })
 
     context.fillStyle = 'rgba(255,255,255,0.54)'
@@ -1766,6 +1788,13 @@ function WrappedStory({
           margin-top: 5px;
           font-size: 9px;
         }
+        .wrapped-household-title-minutes {
+          display: block;
+          margin-top: 7px;
+          color: rgba(255,255,255,.45);
+          font: 750 8px/1 Arial, sans-serif;
+          letter-spacing: .1em;
+        }
         .wrapped-final-photo {
           position: absolute;
           inset: 0;
@@ -1904,7 +1933,7 @@ function WrappedStory({
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 12px;
-          margin-top: 22px;
+          margin-top: 16px;
         }
         .wrapped-final-household-photo-stats div {
           padding-top: 10px;
@@ -1912,22 +1941,42 @@ function WrappedStory({
         }
         .wrapped-final-household-photo-stats b,
         .wrapped-final-household-photo-stats strong,
-        .wrapped-final-household-photo-stats span {
+        .wrapped-final-household-photo-stats span,
+        .wrapped-final-household-photo-stats em,
+        .wrapped-final-household-photo-stats p {
           display: block;
         }
         .wrapped-final-household-photo-stats b {
-          color: var(--wrapped-cyan);
+          color: rgba(255,255,255,.92);
           font-size: 11px;
         }
         .wrapped-final-household-photo-stats strong {
           margin-top: 5px;
-          font: 900 26px/1 Arial, sans-serif;
+          font: 900 24px/1 Arial, sans-serif;
         }
         .wrapped-final-household-photo-stats span {
           margin-top: 4px;
           color: rgba(255,255,255,.56);
           font-size: 8px;
           letter-spacing: .1em;
+        }
+        .wrapped-final-household-photo-stats em {
+          margin-top: 9px;
+          color: var(--wrapped-cyan);
+          font: 900 14px/1.08 Arial, var(--font-ui);
+          font-style: normal;
+        }
+        .wrapped-final-household-photo-stats p {
+          display: -webkit-box;
+          margin: 5px 0 0;
+          color: rgba(255,255,255,.82);
+          font-size: 8px;
+          font-weight: 700;
+          line-height: 1.35;
+          overflow: hidden;
+          overflow-wrap: anywhere;
+          -webkit-box-orient: vertical;
+          -webkit-line-clamp: 2;
         }
         .wrapped-final-card:not(.has-photo) .wrapped-final-award {
           opacity: 0;
@@ -2400,6 +2449,7 @@ function WrappedStory({
                   <article className="wrapped-household-title-card" key={rider.name}>
                     <b>{String(index + 1).padStart(2, '0')} · {rider.name}</b>
                     <strong>{rider.title}</strong>
+                    <p>{rider.titleCopy}</p>
                   </article>
                 ))}
             </div>
@@ -2522,6 +2572,8 @@ function WrappedStory({
                     <b>{rider.name}</b>
                     <strong>{rider.waterMinutes.toLocaleString('en-US')}</strong>
                     <span>MINUTES</span>
+                    <em>{rider.title}</em>
+                    <p>{rider.titleCopy}</p>
                   </div>
                 ))}
               </div>
@@ -2537,8 +2589,11 @@ function WrappedStory({
                 {wrapped.riderBreakdown.map(rider => (
                   <div className="wrapped-household-title-card" key={rider.name}>
                     <b>{rider.name}</b>
-                    <strong>{rider.waterMinutes.toLocaleString('en-US')}</strong>
-                    <p>MINUTES · {rider.title}</p>
+                    <strong>{rider.title}</strong>
+                    <p>{rider.titleCopy}</p>
+                    <span className="wrapped-household-title-minutes">
+                      {rider.waterMinutes.toLocaleString('en-US')} MINUTES
+                    </span>
                     <RiderMedalSummary riderName={rider.name} awards={medalAwards} />
                   </div>
                 ))}
