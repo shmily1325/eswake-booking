@@ -204,7 +204,7 @@ WHERE member_id = '8554d735-df41-4f7f-978e-747010ea52be'::UUID
   AND year = 2026;
 UPDATE public.member_yearly_wrapped
 SET title = '冠軍航線',
-    title_copy = '今年這條航線，直通冠軍。',
+    title_copy = 'KPI爆棚，今年這條航線，直通冠軍。',
     title_source = 'manual',
     updated_at = now()
 WHERE member_id = '058f57e3-8264-4303-b4f1-a0eb5241ac37'::UUID
