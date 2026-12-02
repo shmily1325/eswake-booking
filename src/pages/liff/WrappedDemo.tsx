@@ -356,10 +356,11 @@ async function createWrappedCard(
     const titleFontSize = titleLines.length > 1 ? 100 : 116
     const titleBottomY = 1405
     const titleTopY = titleBottomY - titleFontSize * .92 * (titleLines.length - 1)
+    const kickerY = titleTopY - titleFontSize - 26
 
     context.fillStyle = 'rgba(255,255,255,.76)'
     context.font = '800 29px Arial, "Noto Sans TC", sans-serif'
-    context.fillText(`${wrapped.name} · ${wrapped.year}`, 72, titleTopY - 66)
+    context.fillText(`${wrapped.name} · ${wrapped.year}`, 72, kickerY)
 
     context.fillStyle = CYAN
     drawWrappedTitle(context, titleLines, {
