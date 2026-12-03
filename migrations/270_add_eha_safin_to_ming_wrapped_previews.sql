@@ -20,11 +20,11 @@ BEGIN
     RETURN JSONB_BUILD_OBJECT('success', FALSE, 'error', '缺少 LINE 使用者識別');
   END IF;
 
-  SELECT binding.member_id
+  SELECT line_binding.member_id
   INTO v_requester_member_id
-  FROM public.line_bindings AS binding
-  WHERE binding.line_user_id = p_line_user_id
-    AND binding.status = 'active'
+  FROM public.line_bindings AS line_binding
+  WHERE line_binding.line_user_id = p_line_user_id
+    AND line_binding.status = 'active'
   LIMIT 1;
 
   IF NOT (
