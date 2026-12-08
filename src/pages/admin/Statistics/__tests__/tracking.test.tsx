@@ -176,7 +176,7 @@ describe('Dashboard click tracking', () => {
     expect(screen.getByText('2 件')).toBeInTheDocument()
   })
 
-  it('shows the top 50 members', () => {
+  it('shows all members', () => {
     const members = Array.from({ length: 51 }, (_, index) => ({
       memberId: `member-${index + 1}`,
       memberName: `會員 ${index + 1}`,
@@ -203,7 +203,7 @@ describe('Dashboard click tracking', () => {
     )
 
     expect(screen.getByText(/會員 50$/)).toBeInTheDocument()
-    expect(screen.queryByText(/會員 51$/)).not.toBeInTheDocument()
+    expect(screen.getByText(/會員 51$/)).toBeInTheDocument()
   })
 
   it('shows a simple annual hours trend with prior-year data', () => {
