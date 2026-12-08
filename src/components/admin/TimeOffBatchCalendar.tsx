@@ -222,12 +222,9 @@ export function TimeOffBatchCalendar({
         </div>
         <div style={{
           display: 'grid',
-          gridTemplateColumns: '32px minmax(108px, auto) 32px',
+          gridTemplateColumns: '30px minmax(104px, auto) 30px',
           alignItems: 'center',
-          border: `1px solid ${designSystem.colors.border.light}`,
-          borderRadius: designSystem.borderRadius.md,
-          background: designSystem.colors.background.card,
-          overflow: 'hidden',
+          gap: '4px',
         }}>
           <button
             type="button"
@@ -235,12 +232,15 @@ export function TimeOffBatchCalendar({
             aria-label="上個月"
             onClick={() => onMonthChange(shiftMonth(month, -1))}
             style={{
-              height: '34px',
-              border: 0,
-              background: 'transparent',
+              width: '30px',
+              height: '30px',
+              padding: 0,
+              border: `1px solid ${designSystem.colors.border.light}`,
+              borderRadius: '50%',
+              background: designSystem.colors.background.card,
               color: designSystem.colors.text.secondary,
               cursor: 'pointer',
-              fontSize: '20px',
+              fontSize: '18px',
               lineHeight: 1,
             }}
           >
@@ -252,7 +252,6 @@ export function TimeOffBatchCalendar({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: '4px',
             textAlign: 'center',
             color: designSystem.colors.text.primary,
             fontSize: getFontSize('bodySmall', false),
@@ -261,9 +260,6 @@ export function TimeOffBatchCalendar({
             cursor: 'pointer',
           }}>
             {formatMonthLabel(month)}
-            <span aria-hidden style={{ color: designSystem.colors.text.disabled, fontSize: '10px' }}>
-              ▼
-            </span>
             <input
               type="month"
               aria-label="選擇月份"
@@ -288,12 +284,15 @@ export function TimeOffBatchCalendar({
             aria-label="下個月"
             onClick={() => onMonthChange(shiftMonth(month, 1))}
             style={{
-              height: '34px',
-              border: 0,
-              background: 'transparent',
+              width: '30px',
+              height: '30px',
+              padding: 0,
+              border: `1px solid ${designSystem.colors.border.light}`,
+              borderRadius: '50%',
+              background: designSystem.colors.background.card,
               color: designSystem.colors.text.secondary,
               cursor: 'pointer',
-              fontSize: '20px',
+              fontSize: '18px',
               lineHeight: 1,
             }}
           >
