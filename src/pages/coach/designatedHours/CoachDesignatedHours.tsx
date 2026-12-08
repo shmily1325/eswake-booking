@@ -23,11 +23,9 @@ import {
   downloadCoachDesignatedImages,
   type CoachDesignatedShareRow,
 } from './shareImages'
-import { buildCoachDesignatedBatches } from './fifo'
 import { selectCoachDesignatedLedgerRange } from './ledgerRange'
 import { buildCoachDesignatedRunningBalances } from './runningBalances'
 import type {
-  CoachDesignatedBatch,
   CoachDesignatedEligibleReport,
   CoachDesignatedEntry,
   CoachDesignatedStudent,
@@ -41,8 +39,6 @@ interface CoachDesignatedHoursProps {
 }
 
 type ListFilter = 'active' | 'all'
-type ImageView = 'menu' | 'ledger' | 'regular' | 'gift'
-
 function displayName(student: CoachDesignatedStudent): string {
   return student.nickname || student.name
 }
@@ -210,22 +206,12 @@ export function CoachDesignatedHours({
   const [editExpiresOn, setEditExpiresOn] = useState('')
   const [editNote, setEditNote] = useState('')
   const [imageMenuOpen, setImageMenuOpen] = useState(false)
-  const [imageView, setImageView] = useState<ImageView>('menu')
   const [ledgerImageStartDate, setLedgerImageStartDate] = useState(getLocalDateString())
   const [ledgerImageEndDate, setLedgerImageEndDate] = useState(getLocalDateString())
   const [ledgerImageError, setLedgerImageError] = useState<string | null>(null)
   const detailRequestRef = useRef(0)
 
   const selectedStudent = students.find((student) => student.member_id === selectedMemberId) || null
-  const regularBatches = useMemo(
-    () => buildCoachDesignatedBatches(entries, 'regular'),
-    [entries],
-  )
-  const giftBatches = useMemo(
-    () => buildCoachDesignatedBatches(entries, 'gift'),
-    [entries],
-  )
-  const imageBatches = imageView === 'gift' ? giftBatches : regularBatches
   const parsedEditRegular = Number(editRegularMinutes || 0)
   const parsedEditGift = Number(editGiftMinutes || 0)
   const parsedEditMinutes = parsedEditRegular + parsedEditGift
@@ -484,7 +470,6 @@ export function CoachDesignatedHours({
     setCreditOpen(false)
     resetDeductionDialog()
     setImageMenuOpen(false)
-    setImageView('menu')
     setEditingEntry(entry)
     setEditRegularMinutes(String(entry.regular_minutes ?? entry.minutes))
     setEditGiftMinutes(String(entry.gift_minutes ?? 0))
@@ -647,35 +632,6 @@ export function CoachDesignatedHours({
     )
     if (saved) {
       setImageMenuOpen(false)
-      setImageView('menu')
-    }
-  }
-
-  const saveBatchImage = async (
-    batch: CoachDesignatedBatch,
-    source: 'regular' | 'gift',
-  ) => {
-    const label = source === 'gift' ? '贈送指定課' : '指定課'
-    const rows: CoachDesignatedShareRow[] = batch.allocations.map((allocation) => ({
-      date: compactDate(
-        allocation.entry.booking_start_at || allocation.entry.occurred_at,
-      ),
-      detail: allocation.entry.boat_name || '未指定船',
-      minutes: -allocation.minutes,
-      note: allocation.entry.note,
-    }))
-    const saved = await saveImages(
-      `${batch.credit.occurred_at.slice(0, 10).replaceAll('-', '/')} ${label}`,
-      rows,
-      batch.remaining,
-      batch.minutes,
-      [batch.credit.note, expiryLabel(batch.credit.expires_on)]
-        .filter(Boolean)
-        .join(' · ') || null,
-    )
-    if (saved) {
-      setImageMenuOpen(false)
-      setImageView('menu')
     }
   }
 
@@ -706,7 +662,6 @@ export function CoachDesignatedHours({
           onClick={() => {
             setEditingEntry(null)
             setImageMenuOpen(false)
-            setImageView('menu')
             setCreditOpen(true)
           }}
           style={{
@@ -898,7 +853,6 @@ export function CoachDesignatedHours({
           setEditingEntry(null)
           resetDeductionDialog()
           setImageMenuOpen(false)
-          setImageView('menu')
           setCreditMemberId(selectedStudent.member_id)
           memberSearch.selectMemberById(selectedStudent.member_id, displayName(selectedStudent))
           setCreditOpen(true)
@@ -912,7 +866,6 @@ export function CoachDesignatedHours({
             setCreditOpen(false)
             setEditingEntry(null)
             setImageMenuOpen(false)
-            setImageView('menu')
             setSelectedReportIds(new Set())
             setSelectedReportRegularMinutes({})
             setSelectedReportGiftMinutes({})
@@ -936,7 +889,6 @@ export function CoachDesignatedHours({
             setLedgerImageStartDate(getLocalDateString())
             setLedgerImageEndDate(getLocalDateString())
             setLedgerImageError(null)
-            setImageView('menu')
             setImageMenuOpen(true)
           }}
           style={{
@@ -998,7 +950,6 @@ export function CoachDesignatedHours({
           onClick={() => {
             setEditingEntry(null)
             setImageMenuOpen(false)
-            setImageView('menu')
             setCreditOpen(true)
           }}
           style={{
@@ -1033,10 +984,7 @@ export function CoachDesignatedHours({
       {imageMenuOpen && (
         <div
           style={dialogBackdrop(isMobile)}
-          onClick={() => {
-            setImageMenuOpen(false)
-            setImageView('menu')
-          }}
+          onClick={() => setImageMenuOpen(false)}
         >
           <div
             style={{
@@ -1047,279 +995,84 @@ export function CoachDesignatedHours({
             }}
             onClick={(event) => event.stopPropagation()}
           >
-            {imageView === 'menu' ? (
-              <>
-                <ImageDialogHeader
-                  title="儲存圖片"
-                  isMobile={isMobile}
-                  onClose={() => {
-                    setImageMenuOpen(false)
-                    setImageView('menu')
-                  }}
-                />
-                <div
-                  style={{
-                    marginBottom: 16,
-                    color: designSystem.colors.text.secondary,
-                    fontSize: getFontSize('bodySmall', isMobile),
-                  }}
-                >
-                  選擇要分享給學生的格式
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <button
-                    type="button"
-                    data-track="coach_designated_image_mode_ledger"
-                    onClick={() => setImageView('ledger')}
-                    style={{
-                      ...getButtonStyle('outline', 'medium', isMobile),
-                      minHeight: 58,
-                      justifyContent: 'space-between',
-                    }}
-                  >
-                    <span>流水明細</span>
-                    <span aria-hidden>›</span>
-                  </button>
-                  {regularBatches.batches.length > 0 && (
-                    <button
-                      type="button"
-                      data-track="coach_designated_image_mode_regular_batch"
-                      onClick={() => setImageView('regular')}
-                      style={{
-                        ...getButtonStyle('outline', 'medium', isMobile),
-                        minHeight: 58,
-                        justifyContent: 'space-between',
-                        borderColor: designSystem.colors.info[500],
-                        background: designSystem.colors.info[50],
-                        color: designSystem.colors.info[700],
-                      }}
-                    >
-                      <span>指定課分批</span>
-                      <span aria-hidden>›</span>
-                    </button>
-                  )}
-                  {(hasGiftEntries || giftBalance !== 0)
-                    && giftBatches.batches.length > 0 && (
-                    <button
-                      type="button"
-                      data-track="coach_designated_image_mode_gift_batch"
-                      onClick={() => setImageView('gift')}
-                      style={{
-                        ...getButtonStyle('outline', 'medium', isMobile),
-                        minHeight: 58,
-                        justifyContent: 'space-between',
-                        borderColor: designSystem.colors.warning[500],
-                        background: designSystem.colors.warning[50],
-                        color: designSystem.colors.warning[700],
-                      }}
-                    >
-                      <span>贈送指定課分批</span>
-                      <span aria-hidden>›</span>
-                    </button>
-                  )}
-                </div>
-              </>
-            ) : imageView === 'ledger' ? (
-              <>
-                <ImageDialogHeader
-                  title="流水明細"
-                  isMobile={isMobile}
-                  onBack={() => setImageView('menu')}
-                  onClose={() => {
-                    setImageMenuOpen(false)
-                    setImageView('menu')
-                  }}
-                />
-                {!isDefaultLedgerImageRange && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'flex-end',
-                      marginBottom: 14,
-                    }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLedgerImageStartDate(getLocalDateString())
-                        setLedgerImageEndDate(getLocalDateString())
-                        setLedgerImageError(null)
-                      }}
-                      style={getButtonStyle('outline', 'small', isMobile)}
-                    >
-                      重設今天
-                    </button>
-                  </div>
-                )}
-                <label style={getLabelStyle(isMobile)}>開始日期</label>
-                <input
-                  type="date"
-                  value={ledgerImageStartDate}
-                  max={ledgerImageEndDate || getLocalDateString()}
-                  onChange={(event) => {
-                    setLedgerImageStartDate(event.target.value)
-                    setLedgerImageError(null)
-                  }}
-                  style={getInputStyle(isMobile)}
-                />
-                <div style={{ height: 14 }} />
-                <label style={getLabelStyle(isMobile)}>結束日期</label>
-                <input
-                  type="date"
-                  value={ledgerImageEndDate}
-                  min={ledgerImageStartDate}
-                  max={getLocalDateString()}
-                  onChange={(event) => {
-                    setLedgerImageEndDate(event.target.value)
-                    setLedgerImageError(null)
-                  }}
-                  style={getInputStyle(isMobile)}
-                />
-                {ledgerImageError && (
-                  <div
-                    role="alert"
-                    style={{
-                      marginTop: 12,
-                      color: designSystem.colors.danger[700],
-                      fontSize: getFontSize('bodySmall', isMobile),
-                    }}
-                  >
-                    {ledgerImageError}
-                  </div>
-                )}
+            <ImageDialogHeader
+              title="流水明細"
+              isMobile={isMobile}
+              onClose={() => setImageMenuOpen(false)}
+            />
+            {!isDefaultLedgerImageRange && (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  marginBottom: 14,
+                }}
+              >
                 <button
                   type="button"
-                  data-track="coach_designated_save_ledger_range"
-                  disabled={saving}
-                  onClick={() => void saveLedgerRangeImage()}
-                  style={{
-                    ...getButtonStyle('primary', 'medium', isMobile),
-                    width: '100%',
-                    minHeight: isMobile ? 50 : 44,
-                    marginTop: 22,
-                    opacity: saving ? 0.65 : 1,
-                    cursor: saving ? 'wait' : 'pointer',
+                  onClick={() => {
+                    setLedgerImageStartDate(getLocalDateString())
+                    setLedgerImageEndDate(getLocalDateString())
+                    setLedgerImageError(null)
                   }}
+                  style={getButtonStyle('outline', 'small', isMobile)}
                 >
-                  {saving ? '產生中...' : '產生圖片'}
+                  重設今天
                 </button>
-              </>
-            ) : (
-              <>
-                <ImageDialogHeader
-                  title={imageView === 'gift' ? '贈送指定課分批' : '指定課分批'}
-                  isMobile={isMobile}
-                  onBack={() => setImageView('menu')}
-                  onClose={() => {
-                    setImageMenuOpen(false)
-                    setImageView('menu')
-                  }}
-                />
-                {imageBatches.unallocatedDeductions.length > 0 && (
-                  <div
-                    style={{
-                      marginBottom: 12,
-                      padding: 10,
-                      borderRadius: designSystem.borderRadius.lg,
-                      background: designSystem.colors.warning[50],
-                      color: designSystem.colors.warning[700],
-                      fontSize: getFontSize('bodySmall', isMobile),
-                    }}
-                  >
-                    尚有 {imageBatches.unallocatedDeductions.reduce(
-                      (sum, item) => sum + item.minutes,
-                      0,
-                    )} 分待補，不在以下分批內
-                  </div>
-                )}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {imageBatches.batches.length === 0 ? (
-                    <div style={{ padding: 24, color: designSystem.colors.text.secondary, textAlign: 'center' }}>
-                      目前沒有可儲存的分批
-                    </div>
-                  ) : imageBatches.batches.map((batch) => (
-                    <button
-                      key={batch.credit.id}
-                      type="button"
-                      data-track={`coach_designated_save_${imageView}_batch_image`}
-                      disabled={saving}
-                      onClick={() => void saveBatchImage(batch, imageView)}
-                      style={{
-                        width: '100%',
-                        minHeight: 72,
-                        padding: '13px 14px',
-                        border: `1px solid ${
-                          imageView === 'gift'
-                            ? designSystem.colors.warning[500]
-                            : designSystem.colors.info[500]
-                        }`,
-                        borderRadius: designSystem.borderRadius.xl,
-                        background: imageView === 'gift'
-                          ? designSystem.colors.warning[50]
-                          : designSystem.colors.info[50],
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 12,
-                        textAlign: 'left',
-                        cursor: saving ? 'wait' : 'pointer',
-                        opacity: saving ? 0.65 : 1,
-                      }}
-                    >
-                      <span style={{ minWidth: 0 }}>
-                        <strong
-                          style={{
-                            display: 'block',
-                            color: designSystem.colors.text.primary,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {batch.credit.occurred_at.slice(0, 10).replaceAll('-', '/')}
-                          {batch.credit.note ? ` · ${batch.credit.note}` : ''}
-                        </strong>
-                        <span
-                          style={{
-                            display: 'block',
-                            marginTop: 5,
-                            color: designSystem.colors.text.secondary,
-                            fontSize: getFontSize('bodySmall', isMobile),
-                          }}
-                        >
-                          起始 {batch.minutes} 分・剩餘 {batch.remaining} 分
-                        </span>
-                        {batch.credit.expires_on && (
-                          <span
-                            style={{
-                              display: 'block',
-                              marginTop: 4,
-                              color: batch.credit.expires_on < getLocalDateString()
-                                ? designSystem.colors.danger[700]
-                                : designSystem.colors.text.secondary,
-                              fontSize: getFontSize('caption', isMobile),
-                            }}
-                          >
-                            {expiryLabel(batch.credit.expires_on)}
-                          </span>
-                        )}
-                      </span>
-                      <span
-                        style={{
-                          flexShrink: 0,
-                          color: imageView === 'gift'
-                            ? designSystem.colors.warning[700]
-                            : designSystem.colors.info[700],
-                          fontWeight: 600,
-                        }}
-                      >
-                        {saving ? '產生中...' : '產生 ›'}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </>
+              </div>
             )}
+            <label style={getLabelStyle(isMobile)}>開始日期</label>
+            <input
+              type="date"
+              value={ledgerImageStartDate}
+              max={ledgerImageEndDate || getLocalDateString()}
+              onChange={(event) => {
+                setLedgerImageStartDate(event.target.value)
+                setLedgerImageError(null)
+              }}
+              style={getInputStyle(isMobile)}
+            />
+            <div style={{ height: 14 }} />
+            <label style={getLabelStyle(isMobile)}>結束日期</label>
+            <input
+              type="date"
+              value={ledgerImageEndDate}
+              min={ledgerImageStartDate}
+              max={getLocalDateString()}
+              onChange={(event) => {
+                setLedgerImageEndDate(event.target.value)
+                setLedgerImageError(null)
+              }}
+              style={getInputStyle(isMobile)}
+            />
+            {ledgerImageError && (
+              <div
+                role="alert"
+                style={{
+                  marginTop: 12,
+                  color: designSystem.colors.danger[700],
+                  fontSize: getFontSize('bodySmall', isMobile),
+                }}
+              >
+                {ledgerImageError}
+              </div>
+            )}
+            <button
+              type="button"
+              data-track="coach_designated_save_ledger_range"
+              disabled={saving}
+              onClick={() => void saveLedgerRangeImage()}
+              style={{
+                ...getButtonStyle('primary', 'medium', isMobile),
+                width: '100%',
+                minHeight: isMobile ? 50 : 44,
+                marginTop: 22,
+                opacity: saving ? 0.65 : 1,
+                cursor: saving ? 'wait' : 'pointer',
+              }}
+            >
+              {saving ? '產生中...' : '產生圖片'}
+            </button>
           </div>
         </div>
       )}

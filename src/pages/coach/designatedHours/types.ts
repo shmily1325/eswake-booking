@@ -57,21 +57,3 @@ export interface CoachDesignatedCreditReportEntry {
   occurred_at: string
   note: string | null
 }
-
-/** Legacy FIFO view helpers retained for historical tests and old saved links. */
-export interface CoachDesignatedBatchAllocation {
-  entry: CoachDesignatedEntry
-  minutes: number
-}
-
-export interface CoachDesignatedBatch {
-  credit: CoachDesignatedEntry
-  minutes: number
-  allocations: CoachDesignatedBatchAllocation[]
-  remaining: number
-}
-
-export interface CoachDesignatedBatches {
-  batches: CoachDesignatedBatch[]
-  unallocatedDeductions: CoachDesignatedBatchAllocation[]
-}

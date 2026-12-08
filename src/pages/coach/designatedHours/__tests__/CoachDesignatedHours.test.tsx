@@ -178,9 +178,9 @@ describe('CoachDesignatedHours', () => {
     fireEvent.click(await screen.findByText('Penny'))
     await screen.findByText('Penny｜指定課')
     fireEvent.click(screen.getByRole('button', { name: '儲存圖片' }))
-    fireEvent.click(screen.getByRole('button', { name: /流水明細/ }))
 
     expect(screen.getAllByDisplayValue(getLocalDateString())).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: /指定課分批/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '重設今天' })).not.toBeInTheDocument()
   })
 
