@@ -31,8 +31,8 @@ export function AnnualHoursTrendChart({
   const previousMonthsWithData = previous.filter(
     (month) => month.totalMinutes > 0 || month.bookingCount > 0,
   )
-  const previousHasData = previousMonthsWithData.length >= 2
-  const visiblePrevious = previousHasData ? previous : []
+  const previousHasData = previousMonthsWithData.length > 0
+  const visiblePrevious = previousMonthsWithData
   const allValues = [...current, ...visiblePrevious].map((month) => month.totalMinutes)
   const maxMinutes = Math.max(...allValues, 60)
   const chartWidth = WIDTH - PADDING.left - PADDING.right
@@ -168,7 +168,7 @@ export function AnnualHoursTrendChart({
             </text>
           ))}
 
-          {previousHasData && (
+          {visiblePrevious.length >= 2 && (
             <polyline
               points={points(visiblePrevious)}
               fill="none"
