@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { ES_BRAND } from '../../lib/esBrandTokens'
+import {
+  isWrapped2026Available,
+  WRAPPED_2026_EXPIRES_AT,
+} from '../../shared/wrappedCampaign'
 import { triggerHaptic } from '../../utils/haptic'
 import { BindingForm } from './components/BindingForm'
 import { ErrorView } from './components/ErrorView'
@@ -25,6 +29,31 @@ const WRAPPED_PREVIEW_ADMIN_MEMBER_IDS = new Set([
   MING_MEMBER_ID,
   '192d756c-ccf6-4d7d-8803-1e99ff9c47a4', // 吳昌諭／阿寶
 ])
+
+function useWrapped2026Availability() {
+  const [available, setAvailable] = useState(isWrapped2026Available)
+
+  useEffect(() => {
+    let timer: number | undefined
+    const scheduleExpiry = () => {
+      const remaining = Date.parse(WRAPPED_2026_EXPIRES_AT) - Date.now()
+      if (remaining <= 0) {
+        setAvailable(false)
+        return
+      }
+      timer = window.setTimeout(
+        scheduleExpiry,
+        Math.min(remaining, 2_147_483_647),
+      )
+    }
+    scheduleExpiry()
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer)
+    }
+  }, [])
+
+  return available
+}
 
 interface CoachBreakdown {
   name: string
@@ -2815,7 +2844,7 @@ function WrappedStory({
   )
 }
 
-function UnavailableView() {
+function UnavailableView({ expired = false }: { expired?: boolean }) {
   return (
     <main style={{
       minHeight: '100svh',
@@ -2828,8 +2857,12 @@ function UnavailableView() {
     }}>
       <div>
         <img src={ES_BRAND.logoWhite} alt="ES Wake" style={{ width: 62, height: 62 }} />
-        <h1 style={{ marginTop: 24, fontSize: 28 }}>年度回顧尚未開放</h1>
-        <p style={{ color: 'rgba(255,255,255,.58)' }}>目前僅提供指定帳號測試。</p>
+        <h1 style={{ marginTop: 24, fontSize: 28 }}>
+          {expired ? '2026 年度回顧已結束' : '年度回顧尚未開放'}
+        </h1>
+        <p style={{ color: 'rgba(255,255,255,.58)' }}>
+          {expired ? '謝謝你和我們一起留下今年的浪。' : '目前僅提供指定帳號測試。'}
+        </p>
         <Link to="/liff" style={{ color: ACCENT, fontWeight: 800 }}>返回會員專區</Link>
       </div>
     </main>
@@ -2839,9 +2872,14 @@ function UnavailableView() {
 export function WrappedDemoBanner({ memberId }: { memberId: string }) {
   const location = useLocation()
   const [wrapped, setWrapped] = useState<LiffMemberWrapped | null>(null)
+  const campaignAvailable = useWrapped2026Availability()
   const isPreviewAdmin = WRAPPED_PREVIEW_ADMIN_MEMBER_IDS.has(memberId)
 
   useEffect(() => {
+    if (!campaignAvailable) {
+      setWrapped(null)
+      return
+    }
     let active = true
     void fetchLiffMemberWrapped().then((result) => {
       if (active) setWrapped(result)
@@ -2851,8 +2889,9 @@ export function WrappedDemoBanner({ memberId }: { memberId: string }) {
     return () => {
       active = false
     }
-  }, [memberId])
+  }, [campaignAvailable, memberId])
 
+  if (!campaignAvailable) return null
   if (!wrapped && !isPreviewAdmin) return null
   const displayName = wrapped?.display_name.toLocaleUpperCase('en-US')
 
@@ -2933,6 +2972,7 @@ export function WrappedDemoBanner({ memberId }: { memberId: string }) {
 }
 
 export function WrappedDemo() {
+  const campaignAvailable = useWrapped2026Availability()
   const liffId = resolveRuntimeLiffId(
     import.meta.env.VITE_LIFF_ID as string | undefined,
     import.meta.env.VITE_LIFF_MIGRATION_ID as string | undefined,
@@ -2959,6 +2999,12 @@ export function WrappedDemo() {
   const memberId = member?.id
 
   useEffect(() => {
+    if (!campaignAvailable) {
+      setWrapped(null)
+      setWrappedLoading(false)
+      setWrappedChecked(true)
+      return
+    }
     if (!memberId) {
       setWrapped(null)
       setWrappedChecked(false)
@@ -2982,9 +3028,14 @@ export function WrappedDemo() {
     return () => {
       active = false
     }
-  }, [memberId])
+  }, [campaignAvailable, memberId])
 
   useEffect(() => {
+    if (!campaignAvailable) {
+      setPreviewOptions([])
+      setPreviewLoading(false)
+      return
+    }
     if (!memberId) {
       setPreviewOptions([])
       setPreviewLoading(false)
@@ -3009,8 +3060,9 @@ export function WrappedDemo() {
     return () => {
       active = false
     }
-  }, [memberId])
+  }, [campaignAvailable, memberId])
 
+  if (!campaignAvailable) return <UnavailableView expired />
   if (error || wrappedError) {
     return (
       <ErrorView

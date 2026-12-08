@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
+import { isWrapped2026Available } from '../src/shared/wrappedCampaign.js'
 
 type Action =
   | 'bootstrap'
@@ -123,6 +124,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const action = bodyValue(req, 'action') as Action | undefined
+    if (
+      (action === 'wrapped' || action === 'wrappedPreviews')
+      && !isWrapped2026Available()
+    ) {
+      return res.status(410).json({
+        success: false,
+        error: '2026 年度回顧已結束',
+      })
+    }
     const supabase = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     })

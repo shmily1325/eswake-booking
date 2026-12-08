@@ -22,6 +22,7 @@ function responseMock() {
 
 describe('LIFF member access API', () => {
   beforeEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
     rpcMock.mockReset()
     process.env.SUPABASE_URL = 'https://example.supabase.co'
@@ -157,6 +158,35 @@ describe('LIFF member access API', () => {
     })
     expect(response.status).toHaveBeenCalledWith(200)
     expect(response.json).toHaveBeenCalledWith({ success: true, wrapped: null })
+  })
+
+  it('retires wrapped access at Taiwan midnight on 2027-01-01', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2027-01-01T00:00:00+08:00'))
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ client_id: '2008652154', expires_in: 3600, scope: 'profile' }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ userId: 'verified-line-user' }),
+      } as Response)
+    const response = responseMock()
+    const req = {
+      method: 'POST',
+      headers: { authorization: 'Bearer valid-token' },
+      body: { action: 'wrapped', year: 2026 },
+    } as VercelRequest
+
+    await handler(req, response as unknown as VercelResponse)
+
+    expect(response.status).toHaveBeenCalledWith(410)
+    expect(response.json).toHaveBeenCalledWith({
+      success: false,
+      error: '2026 年度回顧已結束',
+    })
+    expect(rpcMock).not.toHaveBeenCalled()
   })
 
   it('rejects a valid LINE token issued for an unconfigured channel', async () => {
