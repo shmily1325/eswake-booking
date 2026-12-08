@@ -119,6 +119,7 @@ describe('CoachDesignatedHours', () => {
     expect(await screen.findByRole('heading', { name: '指定課學生' })).toBeInTheDocument()
     expect(await screen.findByText('Penny｜指定課')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: '新增指定課' })).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: '已用完' })).not.toBeInTheDocument()
   })
 
   it('shows one mobile-friendly add action when the coach has no students', async () => {
@@ -333,7 +334,7 @@ describe('CoachDesignatedHours', () => {
 
     render(<CoachDesignatedHours coachId="coach-1" isMobile />)
 
-    fireEvent.click(screen.getByRole('button', { name: '已用完' }))
+    fireEvent.click(screen.getByRole('button', { name: '全部' }))
     const studentName = await screen.findByText('Penny')
     fireEvent.click(studentName.closest('button')!)
     await screen.findByText('Penny｜指定課')

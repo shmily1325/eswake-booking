@@ -40,7 +40,7 @@ interface CoachDesignatedHoursProps {
   initialStudents?: CoachDesignatedStudent[]
 }
 
-type ListFilter = 'active' | 'used' | 'all'
+type ListFilter = 'active' | 'all'
 type ImageView = 'menu' | 'ledger' | 'regular' | 'gift'
 
 function displayName(student: CoachDesignatedStudent): string {
@@ -342,7 +342,6 @@ export function CoachDesignatedHours({
       const active = (student.regular_balance ?? student.balance) !== 0
         || (student.gift_balance ?? 0) !== 0
       if (filter === 'active' && !active) return false
-      if (filter === 'used' && active) return false
       return true
     })
   }, [students, filter])
@@ -722,7 +721,6 @@ export function CoachDesignatedHours({
       <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
         {([
           ['active', '進行中'],
-          ['used', '已用完'],
           ['all', '全部'],
         ] as const).map(([value, label]) => (
           <button
