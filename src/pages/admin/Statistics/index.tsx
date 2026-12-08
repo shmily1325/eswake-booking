@@ -85,9 +85,13 @@ export function Statistics() {
   const [annualBoatUsage, setAnnualBoatUsage] = useState<BoatUsageRangeRow[]>([])
   const annualRequestRef = useRef(0)
   const annualTrendCacheRef = useRef(new Map<number, Promise<MonthlyStats[]>>())
-  const monthlyTrendRequestRef = useRef(0)
-  const [monthlyTrendStats, setMonthlyTrendStats] = useState<MonthlyStats[]>([])
-  const [previousMonthlyTrendStats, setPreviousMonthlyTrendStats] = useState<MonthlyStats[]>([])
+  const dashboardTrendRequestRef = useRef(0)
+  const [displayedTrendYear, setDisplayedTrendYear] = useState(selectedYear)
+  const [dashboardTrendStats, setDashboardTrendStats] = useState<MonthlyStats[]>([])
+  const [previousDashboardTrendStats, setPreviousDashboardTrendStats] = useState<MonthlyStats[]>([])
+  const trendTargetYear = operationsPeriod === 'monthly'
+    ? Number(selectedPeriod.slice(0, 4))
+    : selectedYear
 
   // 主導覽區分場上營運、商品實收與未來排程。
   const tabs: { key: TabType; label: string; shortLabel?: string }[] = [
@@ -725,21 +729,20 @@ export function Statistics() {
     return request
   }
 
-  const loadMonthlyTrendData = async (year: number) => {
-    const requestId = ++monthlyTrendRequestRef.current
-    setMonthlyTrendStats([])
-    setPreviousMonthlyTrendStats([])
+  const loadDashboardTrendData = async (year: number) => {
+    const requestId = ++dashboardTrendRequestRef.current
     try {
       const [current, previous] = await Promise.all([
         fetchCachedAnnualTrend(year),
         fetchCachedAnnualTrend(year - 1),
       ])
-      if (requestId !== monthlyTrendRequestRef.current) return
-      setMonthlyTrendStats(current)
-      setPreviousMonthlyTrendStats(previous)
+      if (requestId !== dashboardTrendRequestRef.current) return
+      setDisplayedTrendYear(year)
+      setDashboardTrendStats(current)
+      setPreviousDashboardTrendStats(previous)
     } catch (error) {
-      if (requestId !== monthlyTrendRequestRef.current) return
-      console.error('載入月報年度趨勢失敗:', error)
+      if (requestId !== dashboardTrendRequestRef.current) return
+      console.error('載入 Dashboard 年度趨勢失敗:', error)
     }
   }
 
@@ -823,13 +826,12 @@ export function Statistics() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedPeriod])
 
-  // 月報上方也固定顯示所選年份的全年趨勢；同一年切換月份時沿用快取。
+  // 月報與年報共用同一張趨勢圖；切換模式但年份相同時不重新載入。
   useEffect(() => {
-    if (activeTab !== 'operations' || operationsPeriod !== 'monthly') return
-    const year = Number(selectedPeriod.slice(0, 4))
-    void loadMonthlyTrendData(year)
+    if (activeTab !== 'operations') return
+    void loadDashboardTrendData(trendTargetYear)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, operationsPeriod, selectedPeriod.slice(0, 4)])
+  }, [activeTab, trendTargetYear])
 
   // 年度資料懶載入：僅在營運報表切到按年時載入
   useEffect(() => {
@@ -850,7 +852,10 @@ export function Statistics() {
       if (activeTab === 'operations' && operationsPeriod === 'annual') {
         annualTrendCacheRef.current.delete(selectedYear)
         annualTrendCacheRef.current.delete(selectedYear - 1)
-        await loadAnnualData(selectedYear)
+        await Promise.all([
+          loadAnnualData(selectedYear),
+          loadDashboardTrendData(selectedYear),
+        ])
       } else if (activeTab === 'future') {
         await loadFutureBookings()
         setLastUpdated(new Date())
@@ -864,7 +869,7 @@ export function Statistics() {
           loadWeekdayStats(),
           loadMonthlyBoatUsage(),
           loadPreviousYearMonthSummary(),
-          loadMonthlyTrendData(trendYear),
+          loadDashboardTrendData(trendYear),
         ])
         setLastUpdated(new Date())
       }
@@ -960,15 +965,9 @@ export function Statistics() {
                 annualMemberStats={annualMemberStats}
                 annualBoatUsage={annualBoatUsage}
                 annualLoading={annualLoading}
-                trendYear={operationsPeriod === 'monthly'
-                  ? Number(selectedPeriod.slice(0, 4))
-                  : selectedYear}
-                trendMonthlyStats={operationsPeriod === 'monthly'
-                  ? monthlyTrendStats
-                  : annualMonthlyStats}
-                previousTrendMonthlyStats={operationsPeriod === 'monthly'
-                  ? previousMonthlyTrendStats
-                  : previousAnnualMonthlyStats}
+                trendYear={displayedTrendYear}
+                trendMonthlyStats={dashboardTrendStats}
+                previousTrendMonthlyStats={previousDashboardTrendStats}
               />
             )}
 

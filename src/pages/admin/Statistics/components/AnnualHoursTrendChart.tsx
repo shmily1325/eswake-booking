@@ -44,17 +44,32 @@ export function AnnualHoursTrendChart({
     rows
       .map((month) => `${x(monthNumber(month))},${y(month.totalMinutes)}`)
       .join(' ')
+  const cardStyle = {
+    marginBottom: designSystem.spacing.lg,
+    padding: isMobile ? designSystem.spacing.md : designSystem.spacing.lg,
+    background: designSystem.colors.background.card,
+    border: `1px solid ${designSystem.colors.border.light}`,
+    borderRadius: designSystem.borderRadius.lg,
+  } as const
 
-  if (current.length === 0 && visiblePrevious.length === 0) return null
+  if (current.length === 0 && visiblePrevious.length === 0) {
+    return (
+      <section style={{
+        ...cardStyle,
+        minHeight: isMobile ? 260 : 300,
+        display: 'grid',
+        placeItems: 'center',
+        boxSizing: 'border-box',
+        color: designSystem.colors.text.disabled,
+        fontSize: getFontSize('bodySmall', isMobile),
+      }}>
+        載入年度趨勢…
+      </section>
+    )
+  }
 
   return (
-    <section style={{
-      marginBottom: designSystem.spacing.lg,
-      padding: isMobile ? designSystem.spacing.md : designSystem.spacing.lg,
-      background: designSystem.colors.background.card,
-      border: `1px solid ${designSystem.colors.border.light}`,
-      borderRadius: designSystem.borderRadius.lg,
-    }}>
+    <section style={cardStyle}>
       <div style={{
         display: 'flex',
         justifyContent: 'space-between',
