@@ -179,12 +179,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (typeof requestBody?.action === 'string') {
       const managerOnlyActions = new Set([
         'list',
-        'batch_upsert_guest_mappings',
         'save_guest',
-        'set_guest_active',
         'delete_guest',
         'delete_mapping',
-        'delete_contact',
         'upsert_mapping',
       ])
       if (
@@ -349,12 +346,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               .trim()
               .replace(/\s+/g, ' ')
               .toLocaleLowerCase('zh-TW')
-        const savedGuestIsActive = !mapping?.guest_id || guest?.is_active === true
+        const mappingIdentityIsActive = recipient.memberId
+          ? true
+          : Boolean(mapping?.guest_id) && guest?.is_active === true
         if (
           mapping &&
           contact?.friend_status === 'friend' &&
           !formallyBoundLineUserIds.has(mapping.line_user_id) &&
-          savedGuestIsActive &&
+          mappingIdentityIsActive &&
           identityMatches
         ) {
           lineUserId = mapping.line_user_id

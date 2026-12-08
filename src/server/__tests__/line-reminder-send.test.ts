@@ -210,6 +210,8 @@ describe('manual LINE reminder send API', () => {
     await handler(request({ action: 'list' }), response as unknown as VercelResponse)
 
     expect(response.status).toHaveBeenCalledWith(200)
+    expect(queryBuilders.line_webhook_contacts.eq)
+      .toHaveBeenCalledWith('profile_complete', true)
     expect(response.json).toHaveBeenCalledWith({
       contacts: [{ line_user_id: 'U1', display_name: 'Guest', formal_binding: null }],
       mappings: [{ id: 'map-1', line_user_id: 'U1', contact_name: 'Guest' }],
@@ -415,7 +417,7 @@ describe('manual LINE reminder send API', () => {
     const response = responseMock()
 
     await handler(
-      request({ action: 'set_guest_active', guestId: 'guest-1', isActive: false }),
+      request({ action: 'save_guest', lineUserId: 'U1', name: 'Guest' }),
       response as unknown as VercelResponse,
     )
 
@@ -480,40 +482,13 @@ describe('manual LINE reminder send API', () => {
     })
   })
 
-  it('searches only upcoming confirmed bookings in chronological order', async () => {
-    queryResults.bookings = {
-      data: [{
-        id: 101,
-        contact_name: '火腿',
-        contact_phone: null,
-        start_at: '2026-09-05T10:30:00',
-      }],
-      error: null,
-    }
-    const response = responseMock()
-
-    await handler(
-      request({ action: 'search_bookings', query: '火腿' }),
-      response as unknown as VercelResponse,
-    )
-
-    expect(queryBuilders.bookings.eq).toHaveBeenCalledWith('status', 'confirmed')
-    expect(queryBuilders.bookings.gte).toHaveBeenCalledWith('start_at', expect.any(String))
-    expect(queryBuilders.bookings.order).toHaveBeenCalledWith(
-      'start_at',
-      { ascending: true },
-    )
-    expect(response.json).toHaveBeenCalledWith({
-      bookings: [expect.objectContaining({ id: 101 })],
-    })
-  })
-
   it('creates an optional reusable non-member record', async () => {
     queryResults.line_webhook_contacts = {
       data: { line_user_id: 'U1', friend_status: 'friend' },
       error: null,
     }
     queryResults.line_bindings = { data: null, error: null }
+    queryResults.line_reminder_mappings = { data: null, error: null }
     queryResults.line_reminder_guests = {
       data: {
         id: 'guest-1',
@@ -542,113 +517,25 @@ describe('manual LINE reminder send API', () => {
     expect(response.status).toHaveBeenCalledWith(200)
   })
 
-  it('atomically pairs one LINE account to multiple booking names', async () => {
-    rpcMock.mockResolvedValueOnce({
-      data: {
-        ok: true,
-        requiresConfirmation: false,
-        mappingCount: 3,
-        guest: null,
-      },
+  it('does not save a non-member on a LINE account already mapped to a member', async () => {
+    queryResults.line_webhook_contacts = {
+      data: { line_user_id: 'U1', friend_status: 'friend' },
       error: null,
-    })
-    const targets = [
-      { bookingId: 101, contactName: '吳穎' },
-      { bookingId: 101, contactName: '小安' },
-      { bookingId: 202, contactName: '吳穎' },
-    ]
+    }
+    queryResults.line_bindings = { data: null, error: null }
+    queryResults.line_reminder_mappings = { data: { id: 'member-map' }, error: null }
     const response = responseMock()
 
     await handler(
-      request({
-        action: 'batch_upsert_guest_mappings',
-        lineUserId: 'U1',
-        targets,
-        saveGuestName: null,
-        overwrite: false,
-      }),
+      request({ action: 'save_guest', lineUserId: 'U1', name: 'Guest' }),
       response as unknown as VercelResponse,
     )
 
-    expect(rpcMock).toHaveBeenCalledWith(
-      'batch_upsert_line_reminder_guest_mappings',
-      {
-        p_line_user_id: 'U1',
-        p_guest_name: null,
-        p_targets: targets,
-        p_overwrite: false,
-        p_operator_email: 'callumbao1122@gmail.com',
-      },
-    )
-    expect(response.json).toHaveBeenCalledWith(expect.objectContaining({
-      ok: true,
-      mappingCount: 3,
-    }))
-  })
-
-  it('supports saving a reusable non-member without a booking', async () => {
-    rpcMock.mockResolvedValueOnce({
-      data: {
-        ok: true,
-        requiresConfirmation: false,
-        mappingCount: 0,
-        guest: { id: 'guest-1', name: '吳穎' },
-      },
-      error: null,
+    expect(response.status).toHaveBeenCalledWith(409)
+    expect(response.json).toHaveBeenCalledWith({
+      error: 'LINE contact already has a member reminder mapping',
     })
-    const response = responseMock()
-
-    await handler(
-      request({
-        action: 'batch_upsert_guest_mappings',
-        lineUserId: 'U1',
-        targets: [],
-        saveGuestName: '吳穎',
-      }),
-      response as unknown as VercelResponse,
-    )
-
-    expect(rpcMock).toHaveBeenCalledWith(
-      'batch_upsert_line_reminder_guest_mappings',
-      expect.objectContaining({
-        p_line_user_id: 'U1',
-        p_guest_name: '吳穎',
-        p_targets: [],
-      }),
-    )
-    expect(response.status).toHaveBeenCalledWith(200)
-  })
-
-  it('returns booking-name conflicts for an explicit overwrite confirmation', async () => {
-    rpcMock.mockResolvedValueOnce({
-      data: {
-        ok: false,
-        requiresConfirmation: true,
-        conflicts: [{
-          bookingId: 101,
-          contactName: '吳穎',
-          existingDisplayName: '另一個 LINE',
-        }],
-      },
-      error: null,
-    })
-    const response = responseMock()
-
-    await handler(
-      request({
-        action: 'batch_upsert_guest_mappings',
-        lineUserId: 'U1',
-        targets: [{ bookingId: 101, contactName: '吳穎' }],
-        overwrite: false,
-      }),
-      response as unknown as VercelResponse,
-    )
-
-    expect(response.json).toHaveBeenCalledWith(expect.objectContaining({
-      requiresConfirmation: true,
-      conflicts: [expect.objectContaining({ contactName: '吳穎' })],
-    }))
-    expect(queryBuilders.line_reminder_mappings?.update).toBeUndefined()
+    expect(fromMock).not.toHaveBeenCalledWith('line_reminder_guests')
   })
 
   it('permanently deletes a saved guest through the atomic database function', async () => {
@@ -841,49 +728,13 @@ describe('manual LINE reminder send API', () => {
     expect(response.status).toHaveBeenCalledWith(200)
   })
 
-  it('updates one named person without replacing another mapping on the booking', async () => {
-    queryResults.line_webhook_contacts = {
-      data: { line_user_id: 'U2', friend_status: 'friend' },
-      error: null,
-    }
-    queryResults.line_bindings = { data: null, error: null }
-    queryResults.bookings = {
-      data: { id: 101, contact_name: '吳穎, 小安', contact_phone: null },
-      error: null,
-    }
-    queryResults.line_reminder_mappings = {
-      data: { id: 'mapping-for-small-an' },
-      error: null,
-    }
-    const response = responseMock()
-
-    await handler(
-      request({
-        action: 'upsert_mapping',
-        lineUserId: 'U2',
-        bookingId: 101,
-        contactName: '小安',
-      }),
-      response as unknown as VercelResponse,
-    )
-
-    expect(queryBuilders.line_reminder_mappings.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        booking_id: 101,
-        contact_name: '小安',
-        normalized_name: '小安',
-        guest_id: null,
-      }),
-    )
-    expect(response.status).toHaveBeenCalledWith(200)
-  })
-
   it('updates an existing manual member mapping by mapping ID', async () => {
     queryResults.line_webhook_contacts = {
       data: { line_user_id: 'U1', friend_status: 'friend' },
       error: null,
     }
     queryResults.line_bindings = { data: null, error: null }
+    queryResults.line_reminder_guests = { data: null, error: null }
     queryResults.line_reminder_mappings = {
       data: { id: 'mapping-1' },
       error: null,
@@ -910,6 +761,31 @@ describe('manual LINE reminder send API', () => {
     )
     expect(queryBuilders.line_reminder_mappings.eq).toHaveBeenCalledWith('id', 'mapping-1')
     expect(response.status).toHaveBeenCalledWith(200)
+  })
+
+  it('does not map a member to a LINE account already saved as a non-member', async () => {
+    queryResults.line_webhook_contacts = {
+      data: { line_user_id: 'U1', friend_status: 'friend' },
+      error: null,
+    }
+    queryResults.line_bindings = { data: null, error: null }
+    queryResults.line_reminder_guests = { data: { id: 'guest-1' }, error: null }
+    const response = responseMock()
+
+    await handler(
+      request({
+        action: 'upsert_mapping',
+        lineUserId: 'U1',
+        memberId: 'member-1',
+      }),
+      response as unknown as VercelResponse,
+    )
+
+    expect(response.status).toHaveBeenCalledWith(409)
+    expect(response.json).toHaveBeenCalledWith({
+      error: 'LINE contact is already saved as a non-member',
+    })
+    expect(fromMock).not.toHaveBeenCalledWith('line_reminder_mappings')
   })
 
   it.each([
@@ -1058,8 +934,10 @@ describe('manual LINE reminder send API', () => {
           line_user_id: 'shared-line-user',
           member_id: null,
           booking_id: 1,
+          guest_id: 'guest-1',
           normalized_name: 'guest one',
           contact_phone: '0912345678',
+          guest: { is_active: true },
           line_contact: { friend_status: 'friend' },
         },
         {
@@ -1067,8 +945,10 @@ describe('manual LINE reminder send API', () => {
           line_user_id: 'shared-line-user',
           member_id: null,
           booking_id: 2,
+          guest_id: 'guest-2',
           normalized_name: 'guest two',
           contact_phone: null,
+          guest: { is_active: true },
           line_contact: { friend_status: 'friend' },
         },
       ],

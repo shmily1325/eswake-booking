@@ -50,29 +50,6 @@ export async function callReminderGuestApi(body: Record<string, unknown>) {
   return result
 }
 
-export async function saveLineReminderGuest(input: {
-  guestId: string
-  lineUserId: string
-  name: string
-}): Promise<SavedLineReminderGuest> {
-  const result = await callReminderGuestApi({
-    action: 'save_guest',
-    ...input,
-  })
-  return result?.guest as SavedLineReminderGuest
-}
-
-export async function setLineReminderGuestActive(
-  guestId: string,
-  isActive: boolean,
-): Promise<void> {
-  await callReminderGuestApi({ action: 'set_guest_active', guestId, isActive })
-}
-
-export async function deleteLineReminderGuest(guestId: string): Promise<void> {
-  await callReminderGuestApi({ action: 'delete_guest', guestId })
-}
-
 export async function searchSavedLineReminderGuests(
   query: string,
 ): Promise<SavedLineReminderGuest[]> {

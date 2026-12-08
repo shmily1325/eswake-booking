@@ -5,14 +5,6 @@ function normalizeName(value: string): string {
   return value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('zh-TW')
 }
 
-function normalizePhone(value: string): string | null {
-  const digits = value.replace(/\D/g, '')
-  if (!digits) return null
-  if (digits.startsWith('8869') && digits.length === 12) return `0${digits.slice(3)}`
-  if (digits.startsWith('09') && digits.length === 10) return digits
-  return null
-}
-
 function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
@@ -26,10 +18,6 @@ function isCalendarDate(value: string): boolean {
     parsed.getUTCMonth() === Number(match[2]) - 1 &&
     parsed.getUTCDate() === Number(match[3])
   )
-}
-
-function bookingNames(value: string): string[] {
-  return value.split(/[,，]/).map((name) => name.trim()).filter(Boolean)
 }
 
 export async function handleLineReminderMappingAction(
@@ -306,19 +294,22 @@ export async function handleLineReminderMappingAction(
       const [contactsResult, mappingsResult, bindingsResult, guestsResult] = await Promise.all([
         supabase
           .from('line_webhook_contacts')
-          .select('line_user_id, display_name, picture_url, profile_complete, friend_status, first_seen_at, last_seen_at, last_action')
+          .select('line_user_id, display_name, picture_url, friend_status, last_seen_at')
+          .eq('profile_complete', true)
           .order('last_seen_at', { ascending: false }),
         supabase
           .from('line_reminder_mappings')
-          .select('id, line_user_id, member_id, booking_id, guest_id, contact_name, normalized_name, contact_phone, created_at, updated_at, members:member_id(id, name, nickname, phone), booking:booking_id(id, contact_name, contact_phone, start_at), guest:guest_id(id, name, is_active), line_contact:line_user_id(display_name, picture_url, friend_status)')
+          .select('id, line_user_id, member_id, members:member_id(id, name, nickname, phone)')
+          .not('member_id', 'is', null)
           .order('updated_at', { ascending: false }),
         supabase
           .from('line_bindings')
-          .select('line_user_id, member_id, can_push')
+          .select('line_user_id, can_push')
           .eq('status', 'active'),
         supabase
           .from('line_reminder_guests')
-          .select('id, line_user_id, name, normalized_name, is_active, updated_at, line_contact:line_user_id(display_name, picture_url, friend_status)')
+          .select('id, line_user_id, name')
+          .eq('is_active', true)
           .order('name'),
       ])
       if (contactsResult.error) throw contactsResult.error
@@ -334,7 +325,9 @@ export async function handleLineReminderMappingAction(
           formal_binding: bindingByLineUser.get(contact.line_user_id) ?? null,
         })),
         mappings: mappingsResult.data ?? [],
-        guests: guestsResult.data ?? [],
+        guests: (guestsResult.data ?? []).filter(
+          (guest) => bindingByLineUser.get(guest.line_user_id)?.can_push !== true,
+        ),
       })
     }
 
@@ -394,54 +387,6 @@ export async function handleLineReminderMappingAction(
       return res.status(200).json({ bookingIds })
     }
 
-    if (action === 'batch_upsert_guest_mappings') {
-      const lineUserId = text(body.lineUserId)
-      const saveGuestName = text(body.saveGuestName) || null
-      if (!lineUserId || !Array.isArray(body.targets)) {
-        return res.status(400).json({ error: 'LINE contact and targets are required' })
-      }
-      const targets = body.targets.flatMap((value) => {
-        if (!value || typeof value !== 'object' || Array.isArray(value)) return []
-        const row = value as Record<string, unknown>
-        const bookingId = Number(row.bookingId)
-        const contactName = text(row.contactName)
-        return Number.isInteger(bookingId) && bookingId > 0 && contactName
-          ? [{ bookingId, contactName }]
-          : []
-      })
-      const uniqueTargets = new Set(
-        targets.map((target) => `${target.bookingId}:${normalizeName(target.contactName)}`),
-      )
-      if (
-        targets.length !== body.targets.length ||
-        targets.length > 50 ||
-        uniqueTargets.size !== targets.length ||
-        (targets.length === 0 && !saveGuestName)
-      ) {
-        return res.status(400).json({
-          error: 'Choose unique booking names or save this guest',
-        })
-      }
-
-      const { data, error } = await supabase.rpc(
-        'batch_upsert_line_reminder_guest_mappings',
-        {
-          p_line_user_id: lineUserId,
-          p_guest_name: saveGuestName,
-          p_targets: targets,
-          p_overwrite: body.overwrite === true,
-          p_operator_email: operatorEmail.toLowerCase(),
-        },
-      )
-      if (error) {
-        if (/booking|guest|LINE|name|target/i.test(error.message)) {
-          return res.status(409).json({ error: error.message })
-        }
-        throw error
-      }
-      return res.status(200).json(data ?? { ok: true })
-    }
-
     if (action === 'save_guest') {
       const guestId = text(body.guestId)
       const lineUserId = text(body.lineUserId)
@@ -449,7 +394,11 @@ export async function handleLineReminderMappingAction(
       if (!lineUserId || !name) {
         return res.status(400).json({ error: 'lineUserId and name are required' })
       }
-      const [{ data: contact, error: contactError }, { data: binding, error: bindingError }] =
+      const [
+        { data: contact, error: contactError },
+        { data: binding, error: bindingError },
+        { data: memberMapping, error: memberMappingError },
+      ] =
         await Promise.all([
           supabase
             .from('line_webhook_contacts')
@@ -463,14 +412,25 @@ export async function handleLineReminderMappingAction(
             .eq('status', 'active')
             .eq('can_push', true)
             .maybeSingle(),
+          supabase
+            .from('line_reminder_mappings')
+            .select('id')
+            .eq('line_user_id', lineUserId)
+            .not('member_id', 'is', null)
+            .limit(1)
+            .maybeSingle(),
         ])
       if (contactError) throw contactError
       if (bindingError) throw bindingError
+      if (memberMappingError) throw memberMappingError
       if (!contact || contact.friend_status !== 'friend') {
         return res.status(409).json({ error: 'LINE contact is not available for reminders' })
       }
       if (binding) {
         return res.status(409).json({ error: 'LINE contact already has a formal member binding' })
+      }
+      if (memberMapping) {
+        return res.status(409).json({ error: 'LINE contact already has a member reminder mapping' })
       }
       const values = {
         line_user_id: lineUserId,
@@ -508,21 +468,6 @@ export async function handleLineReminderMappingAction(
         if (mappingError) throw mappingError
       }
       return res.status(200).json({ ok: true, guest: result.data })
-    }
-
-    if (action === 'set_guest_active') {
-      const guestId = text(body.guestId)
-      if (!guestId) return res.status(400).json({ error: 'guestId is required' })
-      const { error } = await supabase
-        .from('line_reminder_guests')
-        .update({
-          is_active: body.isActive === true,
-          updated_at: new Date().toISOString(),
-          updated_by_email: operatorEmail.toLowerCase(),
-        })
-        .eq('id', guestId)
-      if (error) throw error
-      return res.status(200).json({ ok: true })
     }
 
     if (action === 'delete_guest') {
@@ -583,73 +528,10 @@ export async function handleLineReminderMappingAction(
       return res.status(200).json({ ok: true })
     }
 
-    if (action === 'search_bookings') {
-      const query = text(body.query).replace(/[%_]/g, '')
-      const digits = query.replace(/\D/g, '')
-      if (query.length < 2 && digits.length < 3) {
-        return res.status(200).json({ bookings: [] })
-      }
-      const now = new Date()
-      const to = new Date(now)
-      to.setFullYear(to.getFullYear() + 1)
-      const select = 'id, contact_name, contact_phone, start_at'
-      const searches = [
-        query.length >= 2
-          ? supabase
-              .from('bookings')
-              .select(select)
-              .eq('status', 'confirmed')
-              .gte('start_at', now.toISOString())
-              .lte('start_at', to.toISOString())
-              .ilike('contact_name', `%${query}%`)
-              .order('start_at', { ascending: true })
-              .limit(20)
-          : Promise.resolve({ data: [], error: null }),
-        digits.length >= 3
-          ? supabase
-              .from('bookings')
-              .select(select)
-              .eq('status', 'confirmed')
-              .gte('start_at', now.toISOString())
-              .lte('start_at', to.toISOString())
-              .ilike('contact_phone', `%${digits}%`)
-              .order('start_at', { ascending: true })
-              .limit(20)
-          : Promise.resolve({ data: [], error: null }),
-      ]
-      const results = await Promise.all(searches)
-      const failed = results.find((result) => result.error)
-      if (failed?.error) throw failed.error
-      const unique = new Map<number, {
-        id: number
-        contact_name: string
-        contact_phone: string | null
-        start_at: string
-      }>()
-      results.flatMap((result) => result.data ?? []).forEach((booking) => {
-        unique.set(booking.id, booking)
-      })
-      const bookings = Array.from(unique.values())
-        .sort((a, b) => new Date(a.start_at).getTime() - new Date(b.start_at).getTime())
-        .slice(0, 20)
-      return res.status(200).json({ bookings })
-    }
-
     if (action === 'delete_mapping') {
       const mappingId = text(body.mappingId)
       if (!mappingId) return res.status(400).json({ error: 'mappingId is required' })
       const { error } = await supabase.from('line_reminder_mappings').delete().eq('id', mappingId)
-      if (error) throw error
-      return res.status(200).json({ ok: true })
-    }
-
-    if (action === 'delete_contact') {
-      const lineUserId = text(body.lineUserId)
-      if (!lineUserId) return res.status(400).json({ error: 'lineUserId is required' })
-      const { error } = await supabase
-        .from('line_webhook_contacts')
-        .delete()
-        .eq('line_user_id', lineUserId)
       if (error) throw error
       return res.status(200).json({ ok: true })
     }
@@ -660,16 +542,9 @@ export async function handleLineReminderMappingAction(
 
     const mappingId = text(body.mappingId)
     const lineUserId = text(body.lineUserId)
-    const memberId = text(body.memberId) || null
-    const bookingId = Number(body.bookingId)
-    const requestedContactName = text(body.contactName)
-    const saveGuestName = text(body.saveGuestName)
-    if (!lineUserId) return res.status(400).json({ error: 'lineUserId is required' })
-    if (!memberId && (!Number.isInteger(bookingId) || bookingId <= 0)) {
-      return res.status(400).json({ error: 'A booking is required for a new guest' })
-    }
-    if (!memberId && !requestedContactName) {
-      return res.status(400).json({ error: 'contactName is required for a new guest' })
+    const memberId = text(body.memberId)
+    if (!lineUserId || !memberId) {
+      return res.status(400).json({ error: 'lineUserId and memberId are required' })
     }
 
     const { data: contact, error: contactError } = await supabase
@@ -693,70 +568,47 @@ export async function handleLineReminderMappingAction(
     if (lineBinding) {
       return res.status(409).json({ error: 'LINE contact already has a formal member binding' })
     }
+    const { data: savedGuest, error: savedGuestError } = await supabase
+      .from('line_reminder_guests')
+      .select('id')
+      .eq('line_user_id', lineUserId)
+      .eq('is_active', true)
+      .maybeSingle()
+    if (savedGuestError) throw savedGuestError
+    if (savedGuest) {
+      return res.status(409).json({ error: 'LINE contact is already saved as a non-member' })
+    }
 
-    let booking: {
-      id: number
-      contact_name: string
-      contact_phone: string | null
-    } | null = null
-    if (memberId) {
-      const { data: formalBinding, error: bindingError } = await supabase
-        .from('line_bindings')
-        .select('member_id')
-        .eq('member_id', memberId)
-        .eq('status', 'active')
-        .eq('can_push', true)
-        .maybeSingle()
-      if (bindingError) throw bindingError
-      if (formalBinding) {
-        return res.status(409).json({ error: 'Member already has a push-capable LINE binding' })
-      }
-    } else {
-      const { data, error } = await supabase
-        .from('bookings')
-        .select('id, contact_name, contact_phone')
-        .eq('id', bookingId)
-        .maybeSingle()
-      if (error) throw error
-      if (!data) return res.status(404).json({ error: 'Booking not found' })
-      const requestedNormalizedName = normalizeName(requestedContactName)
-      if (!bookingNames(data.contact_name ?? '').some(
-        (name) => normalizeName(name) === requestedNormalizedName,
-      )) {
-        return res.status(409).json({ error: 'Selected name is not part of this booking' })
-      }
-      booking = data
+    const { data: formalBinding, error: bindingError } = await supabase
+      .from('line_bindings')
+      .select('member_id')
+      .eq('member_id', memberId)
+      .eq('status', 'active')
+      .eq('can_push', true)
+      .maybeSingle()
+    if (bindingError) throw bindingError
+    if (formalBinding) {
+      return res.status(409).json({ error: 'Member already has a push-capable LINE binding' })
     }
 
     let existingId = mappingId
-    if (!existingId && memberId) {
+    if (!existingId) {
       const { data } = await supabase
         .from('line_reminder_mappings')
         .select('id')
         .eq('member_id', memberId)
         .maybeSingle()
       existingId = text(data?.id)
-    } else if (!existingId && !memberId) {
-      const { data } = await supabase
-        .from('line_reminder_mappings')
-        .select('id')
-        .is('member_id', null)
-        .eq('booking_id', bookingId)
-        .eq('normalized_name', normalizeName(requestedContactName))
-        .maybeSingle()
-      existingId = text(data?.id)
     }
 
-    const contactName = memberId ? null : requestedContactName
-    const contactPhone = memberId ? null : normalizePhone(booking?.contact_phone ?? '')
     const values = {
       line_user_id: lineUserId,
       member_id: memberId,
-      booking_id: memberId ? null : bookingId,
+      booking_id: null,
       guest_id: null,
-      contact_name: contactName,
-      normalized_name: contactName ? normalizeName(contactName) : null,
-      contact_phone: contactPhone,
+      contact_name: null,
+      normalized_name: null,
+      contact_phone: null,
       updated_at: new Date().toISOString(),
       updated_by_email: operatorEmail.toLowerCase(),
     }
@@ -773,34 +625,9 @@ export async function handleLineReminderMappingAction(
           .select('id')
           .single()
     if (result.error) throw result.error
-    let savedGuest = null
-    if (!memberId && saveGuestName) {
-      const guestValues = {
-        line_user_id: lineUserId,
-        name: saveGuestName,
-        normalized_name: normalizeName(saveGuestName),
-        is_active: true,
-        updated_at: new Date().toISOString(),
-        updated_by_email: operatorEmail.toLowerCase(),
-        created_by_email: operatorEmail.toLowerCase(),
-      }
-      const guestResult = await supabase
-        .from('line_reminder_guests')
-        .upsert(guestValues, { onConflict: 'line_user_id' })
-        .select('id, line_user_id, name, normalized_name, is_active')
-        .single()
-      if (guestResult.error) throw guestResult.error
-      savedGuest = guestResult.data
-      const { error: mappingGuestError } = await supabase
-        .from('line_reminder_mappings')
-        .update({ guest_id: guestResult.data.id })
-        .eq('id', result.data.id)
-      if (mappingGuestError) throw mappingGuestError
-    }
     return res.status(200).json({
       ok: true,
       mappingId: result.data.id,
-      ...(savedGuest ? { guest: savedGuest } : {}),
     })
   } catch (error) {
     console.error(

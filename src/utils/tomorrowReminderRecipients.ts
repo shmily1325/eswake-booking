@@ -69,7 +69,8 @@ export function buildTomorrowReminderRecipients(params: {
   const activeMappings = (params.reminderMappings ?? []).filter(
     (mapping) =>
       mapping.line_contact?.friend_status === 'friend' &&
-      (!mapping.guest_id || mapping.guest?.is_active === true),
+      (Boolean(mapping.member_id) ||
+        (Boolean(mapping.guest_id) && mapping.guest?.is_active === true)),
   )
 
   return params.studentNames.flatMap<TomorrowReminderRecipient>((name) => {

@@ -127,7 +127,7 @@ describe('buildTomorrowReminderRecipients', () => {
     ])
   })
 
-  it('links new guests to concrete bookings and keeps same-name bookings separate', () => {
+  it('ignores retired one-off booking mappings without a saved guest', () => {
     const recipients = buildTomorrowReminderRecipients({
       studentNames: ['Guest'],
       memberIdsByName: {},
@@ -146,15 +146,8 @@ describe('buildTomorrowReminderRecipients', () => {
       }],
     })
 
-    expect(recipients[0]).toMatchObject({
-      status: 'mapped',
-      mappingId: 'booking-map',
-      bookingIds: [101],
-    })
-    expect(recipients[1]).toMatchObject({
-      status: 'guest',
-      bookingIds: [202],
-    })
+    expect(recipients).toHaveLength(2)
+    expect(recipients.every((recipient) => recipient.status === 'guest')).toBe(true)
   })
 
   it('maps multiple saved guests independently on the same booking', () => {
