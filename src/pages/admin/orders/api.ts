@@ -1,6 +1,6 @@
 import { supabase } from '../../../lib/supabase'
 import { filterStandardCoachList } from '../../../utils/coachSelection'
-import { getLocalDateString } from '../../../utils/date'
+import { getLocalDateString, getVenueDateRangeBounds } from '../../../utils/date'
 import { formatAttributes } from '../products/schema'
 import { formatSelectedOptions, sortPendingBillOrders } from './orderUtils'
 import { formatShopOrderRpcError } from './shopOrderRpcErrors'
@@ -363,6 +363,7 @@ export async function fetchSettlementsInRange(
   endDate: string,
   options?: { includeVoided?: boolean },
 ): Promise<ShopOrderSettlementWithDetails[]> {
+  const { startAt, endBefore } = getVenueDateRangeBounds(startDate, endDate)
   const { data, error } = await supabase
     .from('shop_order_settlements')
     .select(
@@ -372,8 +373,8 @@ export async function fetchSettlementsInRange(
       charge_member:members!charge_member_id(id, name, nickname)
     `,
     )
-    .gte('settled_at', `${startDate}T00:00:00`)
-    .lte('settled_at', `${endDate}T23:59:59`)
+    .gte('settled_at', startAt)
+    .lt('settled_at', endBefore)
     .order('settled_at', { ascending: false })
   if (error) throw new Error(error.message)
 
@@ -408,6 +409,7 @@ export async function fetchPreorderReportInRange(
   startDate: string,
   endDate: string,
 ): Promise<ShopPreorderReportLine[]> {
+  const { startAt, endBefore } = getVenueDateRangeBounds(startDate, endDate)
   const { data, error } = await supabase
     .from('shop_order_items')
     .select(
@@ -422,8 +424,8 @@ export async function fetchPreorderReportInRange(
     )
     .eq('was_preorder', true)
     .is('shop_orders.cancelled_at', null)
-    .gte('shop_orders.created_at', `${startDate}T00:00:00`)
-    .lte('shop_orders.created_at', `${endDate}T23:59:59`)
+    .gte('shop_orders.created_at', startAt)
+    .lt('shop_orders.created_at', endBefore)
   if (error) throw new Error(error.message)
 
   return (

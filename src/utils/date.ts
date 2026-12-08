@@ -2,6 +2,7 @@ import { isFacility } from './facility'
 
 /** ES Wake 場地時區（台灣，無夏令時間） */
 export const VENUE_TIMEZONE = 'Asia/Taipei'
+export const VENUE_UTC_OFFSET = '+08:00'
 
 /**
  * 場地「今天」YYYY-MM-DD（Asia/Taipei，與瀏覽器所在地無關）
@@ -139,6 +140,20 @@ export function addDaysToDate(dateStr: string, days: number): string {
   const date = new Date(Date.UTC(y, m - 1, d + days))
   if (isNaN(date.getTime())) return dateStr
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`
+}
+
+/**
+ * 場地日期區間對應的 timestamptz 邊界。
+ * 使用 [起日 00:00, 結束日次日 00:00) 避免漏掉最後一秒的小數時間。
+ */
+export function getVenueDateRangeBounds(
+  startDate: string,
+  endDate: string,
+): { startAt: string; endBefore: string } {
+  return {
+    startAt: `${startDate}T00:00:00${VENUE_UTC_OFFSET}`,
+    endBefore: `${addDaysToDate(endDate, 1)}T00:00:00${VENUE_UTC_OFFSET}`,
+  }
 }
 
 /**

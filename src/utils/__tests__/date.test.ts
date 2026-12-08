@@ -14,6 +14,7 @@ import {
   addMinutesToTime,
   isSlotInBookingRange,
   addDaysToDate,
+  getVenueDateRangeBounds,
   addYearsToDate,
   daysBetweenDates,
 } from '../date'
@@ -129,6 +130,15 @@ describe('date.ts - 日期時間工具函數', () => {
     it('應正確跨月份與年份', () => {
       expect(addDaysToDate('2026-12-31', 1)).toBe('2027-01-01')
       expect(addDaysToDate('2026-03-01', -1)).toBe('2026-02-28')
+    })
+  })
+
+  describe('getVenueDateRangeBounds', () => {
+    it('應以台灣時區建立跨年半開區間', () => {
+      expect(getVenueDateRangeBounds('2026-12-31', '2026-12-31')).toEqual({
+        startAt: '2026-12-31T00:00:00+08:00',
+        endBefore: '2027-01-01T00:00:00+08:00',
+      })
     })
   })
 

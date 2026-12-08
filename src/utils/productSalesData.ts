@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase'
+import { getVenueDateRangeBounds } from './date'
 import { fetchAllInBatches, fetchAllPaginated } from './supabasePaginate'
 
 export interface SnapshotLine {
@@ -109,12 +110,13 @@ export async function fetchProductSalesGroups({
   endDate: string
   coachId?: string
 }): Promise<SalespersonGroup[]> {
+  const { startAt, endBefore } = getVenueDateRangeBounds(startDate, endDate)
   const settlementData = await fetchAllPaginated<SettlementRow>(async (from, to) => {
     const { data, error } = await supabase
       .from('shop_order_settlements')
       .select('id, amount_total, settled_at, items_snapshot, order:shop_orders(order_no, contact_name, cancelled_at)')
-      .gte('settled_at', `${startDate}T00:00:00`)
-      .lte('settled_at', `${endDate}T23:59:59`)
+      .gte('settled_at', startAt)
+      .lt('settled_at', endBefore)
       .order('settled_at', { ascending: false })
       .range(from, to)
     return { data: data as unknown as SettlementRow[] | null, error }
