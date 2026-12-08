@@ -811,9 +811,7 @@ export function VoucherPackageManagementDialog({
                             gap: designSystem.spacing.md,
                           }}
                         >
-                          <span style={quietTextStyle}>
-                            目前沒有置板
-                          </span>
+                          <span style={quietTextStyle}>尚無置板</span>
                           <button
                             type="button"
                             onClick={openBoardManagementForRecipient}
@@ -887,7 +885,7 @@ export function VoucherPackageManagementDialog({
               {summary.benefitMinutesGranted > 0 ? (
                 <section style={sectionStyle}>
                   <h3 style={{ ...sectionTitleStyle, marginBottom: 8 }}>
-                    活動／賽事贈送
+                    活動／賽事
                   </h3>
                   {benefitMinutesRemaining > 0 ? (
                     <>
@@ -897,22 +895,9 @@ export function VoucherPackageManagementDialog({
                           marginBottom: designSystem.spacing.md,
                         }}
                       >
-                        尚可贈送 {benefitMinutesRemaining.toLocaleString()} 分
+                        剩餘 {benefitMinutesRemaining.toLocaleString()} 分
                         {' · '}
-                        賽事剩餘 {competitionUsesRemaining} 次
-                      </div>
-                      <div
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: isMobile
-                            ? 'minmax(92px, 0.4fr) minmax(0, 1fr)'
-                            : '120px minmax(0, 1fr)',
-                          gap: designSystem.spacing.sm,
-                          marginBottom: designSystem.spacing.xs,
-                        }}
-                      >
-                        <span style={quietTextStyle}>贈送分鐘</span>
-                        <span style={quietTextStyle}>備註</span>
+                        賽事 {competitionUsesRemaining} 次
                       </div>
                       <div
                         style={{
@@ -958,28 +943,25 @@ export function VoucherPackageManagementDialog({
                               event.target.value.replace(/\D/g, '').slice(0, 6),
                             )
                           }
-                          placeholder="60"
+                          placeholder="分鐘"
                           style={getInputStyle(isMobile)}
                         />
                         <input
                           type="text"
                           value={benefitNote}
                           onChange={(event) => setBenefitNote(event.target.value)}
-                          placeholder={`${benefitType === 'activity' ? '活動' : '賽事'}備註`}
+                          placeholder="備註"
                           style={getInputStyle(isMobile)}
                         />
                       </div>
                       <div
                         style={{
                           display: 'flex',
-                          justifyContent: 'space-between',
+                          justifyContent: 'flex-end',
                           alignItems: 'center',
                           gap: designSystem.spacing.md,
                         }}
                       >
-                        <span style={quietTextStyle}>
-                          預設 60 分，可依本次內容調整
-                        </span>
                         <button
                           type="button"
                           disabled={
@@ -999,7 +981,7 @@ export function VoucherPackageManagementDialog({
                                 : 1,
                           }}
                         >
-                          {savingKey === 'benefit' ? '處理中…' : '確認贈送'}
+                          {savingKey === 'benefit' ? '處理中…' : '贈送'}
                         </button>
                       </div>
                     </>
