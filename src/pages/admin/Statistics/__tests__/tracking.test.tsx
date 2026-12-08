@@ -176,8 +176,8 @@ describe('Dashboard click tracking', () => {
     expect(screen.getByText('2 件')).toBeInTheDocument()
   })
 
-  it('shows the top 30 members', () => {
-    const members = Array.from({ length: 31 }, (_, index) => ({
+  it('shows the top 50 members', () => {
+    const members = Array.from({ length: 51 }, (_, index) => ({
       memberId: `member-${index + 1}`,
       memberName: `會員 ${index + 1}`,
       totalMinutes: 310 - index,
@@ -202,7 +202,50 @@ describe('Dashboard click tracking', () => {
       />,
     )
 
-    expect(screen.getByText(/會員 30$/)).toBeInTheDocument()
-    expect(screen.queryByText(/會員 31$/)).not.toBeInTheDocument()
+    expect(screen.getByText(/會員 50$/)).toBeInTheDocument()
+    expect(screen.queryByText(/會員 51$/)).not.toBeInTheDocument()
+  })
+
+  it('shows a simple annual hours trend with prior-year data', () => {
+    const month = (year: number, monthNumber: number, totalMinutes: number) => ({
+      month: `${year}-${String(monthNumber).padStart(2, '0')}`,
+      label: `${monthNumber}月`,
+      bookingCount: 2,
+      totalMinutes,
+      totalHours: totalMinutes / 60,
+      boatMinutes: [],
+    })
+
+    render(
+      <OperationsTab
+        periodMode="annual"
+        setPeriodMode={vi.fn()}
+        selectedPeriod="2026-09"
+        setSelectedPeriod={vi.fn()}
+        monthlyCoachStats={[]}
+        monthlyMemberStats={[]}
+        monthlyWeekdayStats={{
+          weekdayCount: 0,
+          weekdayMinutes: 0,
+          weekendCount: 0,
+          weekendMinutes: 0,
+        }}
+        monthlyBoatUsage={[]}
+        selectedYear={2026}
+        setSelectedYear={vi.fn()}
+        annualMonthlyStats={[month(2026, 1, 600), month(2026, 2, 900)]}
+        previousAnnualMonthlyStats={[month(2025, 1, 480), month(2025, 2, 720)]}
+        annualCoachStats={[]}
+        annualMemberStats={[]}
+        annualBoatUsage={[]}
+        annualLoading={false}
+      />,
+    )
+
+    expect(screen.getByRole('img', {
+      name: '2026 年每月已扣款時數趨勢，並與 2025 年比較',
+    })).toBeInTheDocument()
+    expect(screen.getByText('去年：4 筆')).toBeInTheDocument()
+    expect(screen.getByText('去年：1,200 分')).toBeInTheDocument()
   })
 })

@@ -275,7 +275,7 @@ export function CoachMemberRankings({
       title="會員時數排行"
       trackId="dashboard_member_ranking"
       subtitle="點擊查看常用教練/船"
-      items={memberStats.slice(0, 30).map(m => ({
+      items={memberStats.slice(0, 50).map(m => ({
         id: m.memberId,
         name: m.memberName,
         value: m.totalMinutes,

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../../lib/supabase'
 import { useAuthUser } from '../../../contexts/AuthContext'
@@ -25,6 +25,7 @@ import {
 } from './tabs'
 import { designSystem, getFontSize } from '../../../styles/designSystem'
 import {
+  getCalendarMonthRange,
   getYearDateRange,
   getYearMonthRanges,
 } from './utils'
@@ -67,14 +68,22 @@ export function Statistics() {
     weekdayCount: 0, weekdayMinutes: 0, weekendCount: 0, weekendMinutes: 0
   })
   const [monthlyBoatUsage, setMonthlyBoatUsage] = useState<BoatUsageRangeRow[]>([])
+  const [previousYearMonthSummary, setPreviousYearMonthSummary] = useState<{
+    bookingCount: number
+    totalMinutes: number
+  } | null>(null)
 
   // 年報（獨立 state，避免蓋掉月報）
-  const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear())
+  const [selectedYear, setSelectedYear] = useState(
+    () => Number(getVenueDateString().slice(0, 4)),
+  )
   const [annualLoading, setAnnualLoading] = useState(false)
   const [annualMonthlyStats, setAnnualMonthlyStats] = useState<MonthlyStats[]>([])
+  const [previousAnnualMonthlyStats, setPreviousAnnualMonthlyStats] = useState<MonthlyStats[]>([])
   const [annualCoachStats, setAnnualCoachStats] = useState<CoachStats[]>([])
   const [annualMemberStats, setAnnualMemberStats] = useState<MemberStats[]>([])
   const [annualBoatUsage, setAnnualBoatUsage] = useState<BoatUsageRangeRow[]>([])
+  const annualRequestRef = useRef(0)
 
   // 主導覽區分場上營運、商品實收與未來排程。
   const tabs: { key: TabType; label: string; shortLabel?: string }[] = [
@@ -350,6 +359,27 @@ export function Statistics() {
     setWeekdayStats(await fetchWeekdayStatsForRange(range.startDate, range.endDateStr))
   }
 
+  const loadPreviousYearMonthSummary = async () => {
+    const [year, month] = selectedPeriod.split('-').map(Number)
+    const range = getCalendarMonthRange(year - 1, month)
+    if (!range) {
+      setPreviousYearMonthSummary(null)
+      return
+    }
+    const participants = await loadPaidOperationalParticipantsForRange(
+      supabase,
+      range.startDate,
+      range.endDateStr,
+    )
+    setPreviousYearMonthSummary({
+      bookingCount: new Set(participants.map((participant) => participant.bookingId)).size,
+      totalMinutes: participants.reduce(
+        (sum, participant) => sum + participant.participantMinutes,
+        0,
+      ),
+    })
+  }
+
   // 載入教練時數統計
   const fetchCoachStatsForRange = async (
     startDate: string,
@@ -615,28 +645,34 @@ export function Statistics() {
     setMemberStats(await fetchMemberStatsForRange(range.startDate, range.endDateStr))
   }
 
-  const loadAnnualTrend = async (year: number) => {
+  const fetchAnnualTrend = async (year: number): Promise<MonthlyStats[]> => {
     const ranges = getYearMonthRanges(year)
-    if (ranges.length === 0) {
-      setAnnualMonthlyStats([])
-      return
-    }
+    if (ranges.length === 0) return []
 
-    const participantsByMonth = await Promise.all(
-      ranges.map((r) => loadPaidOperationalParticipantsForRange(supabase, r.startDate, r.endDateStr))
+    const participants = await loadPaidOperationalParticipantsForRange(
+      supabase,
+      ranges[0].startDate,
+      ranges[ranges.length - 1].endDateStr,
     )
+    const participantsByMonth = new Map<string, typeof participants>()
+    participants.forEach((participant) => {
+      const month = participant.start_at.slice(0, 7)
+      const rows = participantsByMonth.get(month) ?? []
+      rows.push(participant)
+      participantsByMonth.set(month, rows)
+    })
 
-    const months: MonthlyStats[] = ranges.map((r, idx) => {
-      const participants = participantsByMonth[idx]
-      const bookingCount = new Set(participants.map((p) => p.bookingId)).size
-      const totalMinutes = participants.reduce((sum, p) => sum + p.participantMinutes, 0)
+    return ranges.map((r) => {
+      const monthParticipants = participantsByMonth.get(r.monthStr) ?? []
+      const bookingCount = new Set(monthParticipants.map((p) => p.bookingId)).size
+      const totalMinutes = monthParticipants.reduce((sum, p) => sum + p.participantMinutes, 0)
 
       const weekdayBookingIds = new Set<number>()
       const weekendBookingIds = new Set<number>()
       let weekdayMinutes = 0, weekendMinutes = 0
       const boatMap = new Map<number, { boatName: string; minutes: number }>()
 
-      participants.forEach((p) => {
+      monthParticipants.forEach((p) => {
         const d = new Date(p.start_at)
         const dayOfWeek = d.getDay()
         const isWeekend = dayOfWeek === 0 || dayOfWeek === 6
@@ -672,49 +708,42 @@ export function Statistics() {
         weekendMinutes,
       }
     })
-
-    setAnnualMonthlyStats(months)
-  }
-
-  const loadAnnualRankings = async (year: number) => {
-    const range = getYearDateRange(year)
-    if (!range) {
-      setAnnualCoachStats([])
-      setAnnualMemberStats([])
-      return
-    }
-
-    const [coach, member] = await Promise.all([
-      fetchCoachStatsForRange(range.startDate, range.endDateStr),
-      fetchMemberStatsForRange(range.startDate, range.endDateStr),
-    ])
-    setAnnualCoachStats(coach)
-    setAnnualMemberStats(member)
-  }
-
-  const loadAnnualBoatUsage = async (year: number) => {
-    const range = getYearDateRange(year)
-    if (!range) {
-      setAnnualBoatUsage([])
-      return
-    }
-    const result = await loadBoatUsageRangeStats(supabase, range.startDate, range.endDateStr)
-    setAnnualBoatUsage(result.boats)
   }
 
   const loadAnnualData = async (year: number) => {
+    const requestId = ++annualRequestRef.current
     setAnnualLoading(true)
     try {
-      await Promise.all([
-        loadAnnualTrend(year),
-        loadAnnualRankings(year),
-        loadAnnualBoatUsage(year),
+      const range = getYearDateRange(year)
+      if (!range) {
+        if (requestId === annualRequestRef.current) {
+          setAnnualMonthlyStats([])
+          setPreviousAnnualMonthlyStats([])
+          setAnnualCoachStats([])
+          setAnnualMemberStats([])
+          setAnnualBoatUsage([])
+        }
+        return
+      }
+
+      const [trend, previousTrend, coach, member, boatUsage] = await Promise.all([
+        fetchAnnualTrend(year),
+        fetchAnnualTrend(year - 1),
+        fetchCoachStatsForRange(range.startDate, range.endDateStr),
+        fetchMemberStatsForRange(range.startDate, range.endDateStr),
+        loadBoatUsageRangeStats(supabase, range.startDate, range.endDateStr),
       ])
+      if (requestId !== annualRequestRef.current) return
+      setAnnualMonthlyStats(trend)
+      setPreviousAnnualMonthlyStats(previousTrend)
+      setAnnualCoachStats(coach)
+      setAnnualMemberStats(member)
+      setAnnualBoatUsage(boatUsage.boats)
       setLastUpdated(new Date())
     } catch (error) {
       console.error('載入年報失敗:', error)
     } finally {
-      setAnnualLoading(false)
+      if (requestId === annualRequestRef.current) setAnnualLoading(false)
     }
   }
 
@@ -741,6 +770,7 @@ export function Statistics() {
     setMemberStats([])
     setWeekdayStats({ weekdayCount: 0, weekdayMinutes: 0, weekendCount: 0, weekendMinutes: 0 })
     setMonthlyBoatUsage([])
+    setPreviousYearMonthSummary(null)
 
     const loadMonthlyData = async () => {
       try {
@@ -748,7 +778,8 @@ export function Statistics() {
           loadCoachStats(),
           loadMemberStats(),
           loadWeekdayStats(),
-          loadMonthlyBoatUsage()
+          loadMonthlyBoatUsage(),
+          loadPreviousYearMonthSummary(),
         ])
       } catch (error) {
         console.error('載入月度統計失敗:', error)
@@ -785,7 +816,8 @@ export function Statistics() {
           loadCoachStats(),
           loadMemberStats(),
           loadWeekdayStats(),
-          loadMonthlyBoatUsage()
+          loadMonthlyBoatUsage(),
+          loadPreviousYearMonthSummary(),
         ])
         setLastUpdated(new Date())
       }
@@ -872,9 +904,11 @@ export function Statistics() {
                 monthlyMemberStats={memberStats}
                 monthlyWeekdayStats={weekdayStats}
                 monthlyBoatUsage={monthlyBoatUsage}
+                previousYearMonthSummary={previousYearMonthSummary}
                 selectedYear={selectedYear}
                 setSelectedYear={setSelectedYear}
                 annualMonthlyStats={annualMonthlyStats}
+                previousAnnualMonthlyStats={previousAnnualMonthlyStats}
                 annualCoachStats={annualCoachStats}
                 annualMemberStats={annualMemberStats}
                 annualBoatUsage={annualBoatUsage}

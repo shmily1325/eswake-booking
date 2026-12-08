@@ -9,6 +9,7 @@ import {
   type CoachPerformanceMetricRow,
 } from '../../../../utils/coachPerformanceMetrics'
 import {
+  AnnualHoursTrendChart,
   CoachMemberRankings,
   SummaryCard,
   SummaryCardsGrid,
@@ -28,9 +29,14 @@ interface OperationsTabProps {
   monthlyMemberStats: MemberStats[]
   monthlyWeekdayStats: WeekdayStats
   monthlyBoatUsage: BoatUsageRangeRow[]
+  previousYearMonthSummary?: {
+    bookingCount: number
+    totalMinutes: number
+  } | null
   selectedYear: number
   setSelectedYear: (year: number) => void
   annualMonthlyStats: MonthlyStats[]
+  previousAnnualMonthlyStats?: MonthlyStats[]
   annualCoachStats: CoachStats[]
   annualMemberStats: MemberStats[]
   annualBoatUsage: BoatUsageRangeRow[]
@@ -158,9 +164,11 @@ export function OperationsTab({
   monthlyMemberStats,
   monthlyWeekdayStats,
   monthlyBoatUsage,
+  previousYearMonthSummary = null,
   selectedYear,
   setSelectedYear,
   annualMonthlyStats,
+  previousAnnualMonthlyStats = [],
   annualCoachStats,
   annualMemberStats,
   annualBoatUsage,
@@ -197,6 +205,16 @@ export function OperationsTab({
     annualMonthlyStats.reduce((total, month) => total + month.bookingCount, 0)
   const annualMinutes =
     annualMonthlyStats.reduce((total, month) => total + month.totalMinutes, 0)
+  const previousAnnualBookingCount =
+    previousAnnualMonthlyStats.reduce((total, month) => total + month.bookingCount, 0)
+  const previousAnnualMinutes =
+    previousAnnualMonthlyStats.reduce((total, month) => total + month.totalMinutes, 0)
+  const previousMonthHasData = Boolean(
+    previousYearMonthSummary
+    && (previousYearMonthSummary.bookingCount > 0 || previousYearMonthSummary.totalMinutes > 0),
+  )
+  const previousAnnualHasData =
+    previousAnnualBookingCount > 0 || previousAnnualMinutes > 0
 
   const isMonthly = periodMode === 'monthly'
   const bookingCount = isMonthly ? monthlyBookingCount : annualBookingCount
@@ -422,9 +440,39 @@ export function OperationsTab({
       ) : (
         <>
           <SummaryCardsGrid desktopColumns={2}>
-            <SummaryCard label="已結帳" value={bookingCount} unit="筆" />
-            <SummaryCard label="已扣款時數" value={totalMinutes} unit="分" />
+            <SummaryCard
+              label="已結帳"
+              value={bookingCount}
+              unit="筆"
+              subValue={isMonthly
+                ? previousMonthHasData
+                  ? `去年同月：${previousYearMonthSummary!.bookingCount.toLocaleString()} 筆`
+                  : undefined
+                : previousAnnualHasData
+                  ? `去年：${previousAnnualBookingCount.toLocaleString()} 筆`
+                  : undefined}
+            />
+            <SummaryCard
+              label="已扣款時數"
+              value={totalMinutes}
+              unit="分"
+              subValue={isMonthly
+                ? previousMonthHasData
+                  ? `去年同月：${previousYearMonthSummary!.totalMinutes.toLocaleString()} 分`
+                  : undefined
+                : previousAnnualHasData
+                  ? `去年：${previousAnnualMinutes.toLocaleString()} 分`
+                  : undefined}
+            />
           </SummaryCardsGrid>
+
+          {!isMonthly && (
+            <AnnualHoursTrendChart
+              year={selectedYear}
+              current={annualMonthlyStats}
+              previous={previousAnnualMonthlyStats}
+            />
+          )}
 
           <section style={{
             background: designSystem.colors.background.card,
