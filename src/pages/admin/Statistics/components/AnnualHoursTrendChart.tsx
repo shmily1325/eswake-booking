@@ -28,9 +28,10 @@ export function AnnualHoursTrendChart({
   previous,
 }: AnnualHoursTrendChartProps) {
   const { isMobile } = useResponsive()
-  const previousHasData = previous.some(
+  const previousMonthsWithData = previous.filter(
     (month) => month.totalMinutes > 0 || month.bookingCount > 0,
   )
+  const previousHasData = previousMonthsWithData.length >= 2
   const visiblePrevious = previousHasData ? previous : []
   const allValues = [...current, ...visiblePrevious].map((month) => month.totalMinutes)
   const maxMinutes = Math.max(...allValues, 60)

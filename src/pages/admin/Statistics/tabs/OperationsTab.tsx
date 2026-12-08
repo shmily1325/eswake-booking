@@ -41,6 +41,9 @@ interface OperationsTabProps {
   annualMemberStats: MemberStats[]
   annualBoatUsage: BoatUsageRangeRow[]
   annualLoading: boolean
+  trendYear?: number
+  trendMonthlyStats?: MonthlyStats[]
+  previousTrendMonthlyStats?: MonthlyStats[]
 }
 
 function PeriodButton({
@@ -173,6 +176,9 @@ export function OperationsTab({
   annualMemberStats,
   annualBoatUsage,
   annualLoading,
+  trendYear,
+  trendMonthlyStats,
+  previousTrendMonthlyStats,
 }: OperationsTabProps) {
   const { isMobile } = useResponsive()
   const [subTab, setSubTab] = useState<'coach' | 'member'>('coach')
@@ -301,6 +307,12 @@ export function OperationsTab({
 
   return (
     <>
+      <AnnualHoursTrendChart
+        year={trendYear ?? (isMonthly ? monthYear : selectedYear)}
+        current={trendMonthlyStats ?? annualMonthlyStats}
+        previous={previousTrendMonthlyStats ?? previousAnnualMonthlyStats}
+      />
+
       <section style={{
         background: designSystem.colors.background.card,
         padding: designSystem.spacing.md,
@@ -465,14 +477,6 @@ export function OperationsTab({
                   : undefined}
             />
           </SummaryCardsGrid>
-
-          {!isMonthly && (
-            <AnnualHoursTrendChart
-              year={selectedYear}
-              current={annualMonthlyStats}
-              previous={previousAnnualMonthlyStats}
-            />
-          )}
 
           <section style={{
             background: designSystem.colors.background.card,

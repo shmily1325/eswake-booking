@@ -84,6 +84,10 @@ export function Statistics() {
   const [annualMemberStats, setAnnualMemberStats] = useState<MemberStats[]>([])
   const [annualBoatUsage, setAnnualBoatUsage] = useState<BoatUsageRangeRow[]>([])
   const annualRequestRef = useRef(0)
+  const annualTrendCacheRef = useRef(new Map<number, Promise<MonthlyStats[]>>())
+  const monthlyTrendRequestRef = useRef(0)
+  const [monthlyTrendStats, setMonthlyTrendStats] = useState<MonthlyStats[]>([])
+  const [previousMonthlyTrendStats, setPreviousMonthlyTrendStats] = useState<MonthlyStats[]>([])
 
   // 主導覽區分場上營運、商品實收與未來排程。
   const tabs: { key: TabType; label: string; shortLabel?: string }[] = [
@@ -710,6 +714,35 @@ export function Statistics() {
     })
   }
 
+  const fetchCachedAnnualTrend = (year: number): Promise<MonthlyStats[]> => {
+    const cached = annualTrendCacheRef.current.get(year)
+    if (cached) return cached
+    const request = fetchAnnualTrend(year).catch((error) => {
+      annualTrendCacheRef.current.delete(year)
+      throw error
+    })
+    annualTrendCacheRef.current.set(year, request)
+    return request
+  }
+
+  const loadMonthlyTrendData = async (year: number) => {
+    const requestId = ++monthlyTrendRequestRef.current
+    setMonthlyTrendStats([])
+    setPreviousMonthlyTrendStats([])
+    try {
+      const [current, previous] = await Promise.all([
+        fetchCachedAnnualTrend(year),
+        fetchCachedAnnualTrend(year - 1),
+      ])
+      if (requestId !== monthlyTrendRequestRef.current) return
+      setMonthlyTrendStats(current)
+      setPreviousMonthlyTrendStats(previous)
+    } catch (error) {
+      if (requestId !== monthlyTrendRequestRef.current) return
+      console.error('載入月報年度趨勢失敗:', error)
+    }
+  }
+
   const loadAnnualData = async (year: number) => {
     const requestId = ++annualRequestRef.current
     setAnnualLoading(true)
@@ -727,8 +760,8 @@ export function Statistics() {
       }
 
       const [trend, previousTrend, coach, member, boatUsage] = await Promise.all([
-        fetchAnnualTrend(year),
-        fetchAnnualTrend(year - 1),
+        fetchCachedAnnualTrend(year),
+        fetchCachedAnnualTrend(year - 1),
         fetchCoachStatsForRange(range.startDate, range.endDateStr),
         fetchMemberStatsForRange(range.startDate, range.endDateStr),
         loadBoatUsageRangeStats(supabase, range.startDate, range.endDateStr),
@@ -790,6 +823,14 @@ export function Statistics() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedPeriod])
 
+  // 月報上方也固定顯示所選年份的全年趨勢；同一年切換月份時沿用快取。
+  useEffect(() => {
+    if (activeTab !== 'operations' || operationsPeriod !== 'monthly') return
+    const year = Number(selectedPeriod.slice(0, 4))
+    void loadMonthlyTrendData(year)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, operationsPeriod, selectedPeriod.slice(0, 4)])
+
   // 年度資料懶載入：僅在營運報表切到按年時載入
   useEffect(() => {
     if (activeTab !== 'operations' || operationsPeriod !== 'annual') return
@@ -807,17 +848,23 @@ export function Statistics() {
     setRefreshing(true)
     try {
       if (activeTab === 'operations' && operationsPeriod === 'annual') {
+        annualTrendCacheRef.current.delete(selectedYear)
+        annualTrendCacheRef.current.delete(selectedYear - 1)
         await loadAnnualData(selectedYear)
       } else if (activeTab === 'future') {
         await loadFutureBookings()
         setLastUpdated(new Date())
       } else {
+        const trendYear = Number(selectedPeriod.slice(0, 4))
+        annualTrendCacheRef.current.delete(trendYear)
+        annualTrendCacheRef.current.delete(trendYear - 1)
         await Promise.all([
           loadCoachStats(),
           loadMemberStats(),
           loadWeekdayStats(),
           loadMonthlyBoatUsage(),
           loadPreviousYearMonthSummary(),
+          loadMonthlyTrendData(trendYear),
         ])
         setLastUpdated(new Date())
       }
@@ -913,6 +960,15 @@ export function Statistics() {
                 annualMemberStats={annualMemberStats}
                 annualBoatUsage={annualBoatUsage}
                 annualLoading={annualLoading}
+                trendYear={operationsPeriod === 'monthly'
+                  ? Number(selectedPeriod.slice(0, 4))
+                  : selectedYear}
+                trendMonthlyStats={operationsPeriod === 'monthly'
+                  ? monthlyTrendStats
+                  : annualMonthlyStats}
+                previousTrendMonthlyStats={operationsPeriod === 'monthly'
+                  ? previousMonthlyTrendStats
+                  : previousAnnualMonthlyStats}
               />
             )}
 
