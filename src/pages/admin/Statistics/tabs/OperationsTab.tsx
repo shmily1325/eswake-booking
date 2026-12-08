@@ -307,12 +307,6 @@ export function OperationsTab({
 
   return (
     <>
-      <AnnualHoursTrendChart
-        year={trendYear ?? (isMonthly ? monthYear : selectedYear)}
-        current={trendMonthlyStats ?? annualMonthlyStats}
-        previous={previousTrendMonthlyStats ?? previousAnnualMonthlyStats}
-      />
-
       <section style={{
         background: designSystem.colors.background.card,
         padding: designSystem.spacing.md,
@@ -439,6 +433,12 @@ export function OperationsTab({
           {rangeNote}
         </p>
       </section>
+
+      <AnnualHoursTrendChart
+        year={trendYear ?? (isMonthly ? monthYear : selectedYear)}
+        current={trendMonthlyStats ?? annualMonthlyStats}
+        previous={previousTrendMonthlyStats ?? previousAnnualMonthlyStats}
+      />
 
       {annualLoading && !isMonthly ? (
         <div style={{
