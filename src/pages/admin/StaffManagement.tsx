@@ -92,6 +92,23 @@ type TimeOffDraft = {
   customEndTime: string
 }
 
+function getInclusiveDateRange(firstDate: string, secondDate: string): string[] {
+  const [startDate, endDate] = firstDate <= secondDate
+    ? [firstDate, secondDate]
+    : [secondDate, firstDate]
+  const [startYear, startMonth, startDay] = startDate.split('-').map(Number)
+  const [endYear, endMonth, endDay] = endDate.split('-').map(Number)
+  const cursor = new Date(Date.UTC(startYear, startMonth - 1, startDay))
+  const end = new Date(Date.UTC(endYear, endMonth - 1, endDay))
+  const dates: string[] = []
+
+  while (cursor <= end) {
+    dates.push(cursor.toISOString().slice(0, 10))
+    cursor.setUTCDate(cursor.getUTCDate() + 1)
+  }
+  return dates
+}
+
 /** 功能權限名單（表 editor_users）＋ 各模組布林 */
 interface EditorUser {
   id: string
@@ -317,7 +334,10 @@ export function StaffManagement() {
   }
 
   // 過濾該月份的休假記錄
-  const filterTimeOffsByMonth = (timeOffs: TimeOff[], month: string): TimeOff[] => {
+  const filterTimeOffsByMonth = <T extends Pick<TimeOff, 'start_date' | 'end_date'>,>(
+    timeOffs: T[],
+    month: string
+  ): T[] => {
     const [year, monthNum] = month.split('-').map(Number)
     const startDate = `${year}-${String(monthNum).padStart(2, '0')}-01`
     const lastDay = new Date(year, monthNum, 0).getDate()
@@ -818,11 +838,11 @@ export function StaffManagement() {
     return labels
   }, [draftTimeOffDates])
 
-  const toggleDraftTimeOffDate = (date: string) => {
+  const buildCurrentTimeOffDraft = (): TimeOffDraft | null => {
     if (timeOffMode === 'custom') {
       if (!timeOffCustomStartTime && !timeOffCustomEndTime) {
         toast.warning('請先設定自訂時間，再點選日期')
-        return
+        return null
       }
       if (
         timeOffCustomStartTime &&
@@ -830,15 +850,20 @@ export function StaffManagement() {
         timeOffCustomEndTime <= timeOffCustomStartTime
       ) {
         toast.warning('結束時間需晚於開始時間')
-        return
+        return null
       }
     }
 
-    const nextDraft: TimeOffDraft = {
+    return {
       mode: timeOffMode,
       customStartTime: timeOffMode === 'custom' ? timeOffCustomStartTime : '',
       customEndTime: timeOffMode === 'custom' ? timeOffCustomEndTime : '',
     }
+  }
+
+  const toggleDraftTimeOffDate = (date: string) => {
+    const nextDraft = buildCurrentTimeOffDraft()
+    if (!nextDraft) return
 
     setDraftTimeOffDates(current => {
       const next = new Map(current)
@@ -850,6 +875,27 @@ export function StaffManagement() {
       else next.set(date, nextDraft)
       return next
     })
+  }
+
+  const selectDraftTimeOffRange = (firstDate: string, secondDate: string): boolean => {
+    const nextDraft = buildCurrentTimeOffDraft()
+    if (!nextDraft || !selectedCoach) return false
+
+    const coachRows = timeOffs.filter(row => row.coach_id === selectedCoach.id)
+    const dates = getInclusiveDateRange(firstDate, secondDate)
+    const availableDates = dates.filter(date => !getTimeOffCellLabel(coachRows, date))
+    const skippedCount = dates.length - availableDates.length
+
+    setDraftTimeOffDates(current => {
+      const next = new Map(current)
+      availableDates.forEach(date => next.set(date, nextDraft))
+      return next
+    })
+
+    if (skippedCount > 0) {
+      toast.warning(`區間內有 ${skippedCount} 天已有休假，已略過`)
+    }
+    return true
   }
 
   const openAccountDialog = (coach: Coach) => {
@@ -1608,11 +1654,11 @@ export function StaffManagement() {
                 const isArchived = coach.status === 'archived'
                 const statusLabel = isArchived ? '已隱藏' : (isActive ? null : '已停用')
 
-                const filteredTimeOffs = !isArchived
-                  ? filterTimeOffsByMonth(coachTimeOffs, selectedMonth)
+                const allMergedTimeOffs = coachTimeOffs.length > 0
+                  ? mergeConsecutiveTimeOffs(coachTimeOffs)
                   : []
-                const mergedTimeOffs = filteredTimeOffs.length > 0
-                  ? mergeConsecutiveTimeOffs(filteredTimeOffs)
+                const mergedTimeOffs = !isArchived
+                  ? filterTimeOffsByMonth(allMergedTimeOffs, selectedMonth)
                   : []
                 const isExpanded = expandedCoachIds.has(coach.id)
                 const maxDisplay = 2
@@ -2759,13 +2805,12 @@ export function StaffManagement() {
           {!editingTimeOffIds?.length && (
             <TimeOffBatchCalendar
               month={timeOffCalendarMonth}
-              onMonthChange={month => {
-                setTimeOffCalendarMonth(month)
-                setDraftTimeOffDates(new Map())
-              }}
+              onMonthChange={setTimeOffCalendarMonth}
               draftDateLabels={draftTimeOffDateLabels}
               existingDateLabels={existingTimeOffDateLabels}
               onToggleDate={toggleDraftTimeOffDate}
+              onSelectRange={selectDraftTimeOffRange}
+              onClearDates={() => setDraftTimeOffDates(new Map())}
             />
           )}
 
