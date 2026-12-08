@@ -73,7 +73,7 @@ export function LineReminderMappingPanel({ members }: Props) {
   const [guests, setGuests] = useState<SavedGuest[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState<'unmatched' | 'saved' | 'member' | 'bound' | 'all'>(
+  const [filter, setFilter] = useState<'unmatched' | 'saved' | 'member' | 'bound'>(
     'unmatched',
   )
   const [selectedContact, setSelectedContact] = useState<LineContact | null>(null)
@@ -308,19 +308,6 @@ export function LineReminderMappingPanel({ members }: Props) {
 
   return (
     <div>
-      <div
-        style={{
-          padding: '12px',
-          marginBottom: '12px',
-          borderRadius: designSystem.borderRadius.md,
-          background: designSystem.colors.info[50],
-          color: designSystem.colors.text.secondary,
-          fontSize: '14px',
-          lineHeight: 1.55,
-        }}
-      >
-        會員可手動配對；非會員請先建檔，再到預約中加入人物。
-      </div>
       <ClearableSearchInput
         value={search}
         onValueChange={setSearch}
@@ -336,7 +323,7 @@ export function LineReminderMappingPanel({ members }: Props) {
         aria-label="LINE 聯絡人篩選"
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(5, minmax(68px, 1fr))',
+          gridTemplateColumns: 'repeat(4, minmax(68px, 1fr))',
           gap: 6,
           overflowX: 'auto',
           marginBottom: 12,
@@ -347,7 +334,6 @@ export function LineReminderMappingPanel({ members }: Props) {
           { value: 'saved', label: `建檔 ${savedCount}` },
           { value: 'member', label: `會員 ${memberCount}` },
           { value: 'bound', label: `綁定 ${boundCount}` },
-          { value: 'all', label: `全部 ${searchMatchedContacts.length}` },
         ] as const).map((option) => (
           <button
             key={option.value}
